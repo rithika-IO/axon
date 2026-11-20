@@ -1,0 +1,56 @@
+cmake_minimum_required(VERSION 3.25)
+
+project(axon
+        VERSION 0.0.1
+        DESCRIPTION "A from-scratch deep learning engine in C++"
+        LANGUAGES CXX)
+
+# ---- Language standard --------------------------------------------------
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+# ---- Options -------------------------------------------------------------
+option(AXON_BUILD_TESTS "Build the unit tests" ON)
+option(AXON_ENABLE_SANITIZERS "Build with AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
+option(AXON_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
+
+# ---- Sanitizers (whole build) -------------------------------------------
+if(AXON_ENABLE_SANITIZERS)
+    add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer
+            -fno-sanitize-recover=undefined)
+    add_link_options(-fsanitize=address,undefined)
+endif()
+
+# ---- Warnings (our code only) -------------------------------------------
+add_library(axon_warnings INTERFACE)
+if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
+    target_compile_options(axon_warnings INTERFACE
+            -Wall -Wextra -Wpedantic
+            -Wshadow -Wconversion -Wold-style-cast -Wnon-virtual-dtor)
+    if(AXON_WARNINGS_AS_ERRORS)
+        target_compile_options(axon_warnings INTERFACE -Werror)
+    endif()
+endif()
+
+# ---- Library: axon_core -------------------------------------------------
+add_library(axon_core
+        src/version.cpp)
+add_library(axon::core ALIAS axon_core)
+
+target_include_directories(axon_core PUBLIC ${PROJECT_SOURCE_DIR}/include)
+target_compile_features(axon_core PUBLIC cxx_std_20)
+target_compile_definitions(axon_core PRIVATE AXON_VERSION_STRING="${PROJECT_VERSION}")
+target_link_libraries(axon_core PRIVATE axon_warnings)
+
+# ---- Executable: the axon CLI -------------------------------------------
+add_executable(axon_cli apps/cli/main.cpp)
+set_target_properties(axon_cli PROPERTIES OUTPUT_NAME axon)
+target_link_libraries(axon_cli PRIVATE axon::core axon_warnings)
+
+# ---- Tests --------------------------------------------------------------
+if(AXON_BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
+endif()
