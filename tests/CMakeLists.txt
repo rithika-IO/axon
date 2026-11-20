@@ -1,0 +1,19 @@
+include(FetchContent)
+
+FetchContent_Declare(
+        googletest
+        GIT_REPOSITORY https://github.com/google/googletest.git
+        GIT_TAG        v1.18.0
+        GIT_SHALLOW    TRUE
+        SYSTEM
+)
+set(BUILD_GMOCK OFF CACHE BOOL "" FORCE)
+set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
+FetchContent_MakeAvailable(googletest)
+
+add_executable(axon_tests
+        version_test.cpp)
+target_link_libraries(axon_tests PRIVATE axon::core axon_warnings GTest::gtest_main)
+
+include(GoogleTest)
+gtest_discover_tests(axon_tests)
