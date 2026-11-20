@@ -1,0 +1,26 @@
+# ---- Build output ------------------------------------------------------
+# Everything the compiler produces is regenerated from source, so it is
+# never committed. CLion uses cmake-build-<profile>/, our presets use build/.
+build/
+cmake-build-*/
+out/
+
+# Personal CMake presets (each developer's local overrides).
+# The shared CMakePresets.json IS committed.
+CMakeUserPresets.json
+
+# ---- IDE and OS files ----------------------------------------------------
+.idea/
+.vscode/
+*.swp
+.DS_Store
+
+# ---- Data and models -----------------------------------------------------
+# MNIST is downloaded by scripts/fetch_mnist.sh and verified by checksum.
+# Trained models are produced by the engine. Neither belongs in Git.
+data/
+*.axon
+
+# ---- Benchmark and training output -------------------------------------
+*.csv
+!docs/**/*.csv

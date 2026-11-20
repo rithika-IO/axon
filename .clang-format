@@ -1,0 +1,25 @@
+# Formatting rules for axon. CLion and clang-format both read this file,
+# so every contributor's code is formatted identically.
+BasedOnStyle: LLVM
+Standard: c++20
+Language: Cpp
+
+IndentWidth: 4
+ColumnLimit: 100
+PointerAlignment: Left          # float* data, not float *data
+ReferenceAlignment: Left        # const Tensor& t
+AllowShortFunctionsOnASingleLine: Inline
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+BreakBeforeBraces: Attach
+NamespaceIndentation: None
+FixNamespaceComments: true
+SortIncludes: CaseSensitive
+IncludeBlocks: Regroup
+IncludeCategories:
+  - Regex: '^"axon/'            # our own headers first
+    Priority: 1
+  - Regex: '^<gtest/'           # test framework
+    Priority: 3
+  - Regex: '^<.*>'              # standard library
+    Priority: 2
