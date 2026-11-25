@@ -1,5 +1,7 @@
 # axon
 
+[![CI](https://github.com/rithika-IO/axon/actions/workflows/ci.yml/badge.svg)](https://github.com/rithika-IO/axon/actions/workflows/ci.yml)
+
 A deep learning engine written from scratch in C++, covering both halves of the problem:
 
 - **Training**: tensors, reverse-mode automatic differentiation, layers, losses and optimizers.
@@ -24,7 +26,16 @@ perceptron on MNIST to about 97% test accuracy.
 
 ## Building
 
-Build instructions will be added once the CMake project is in place.
+Requirements: CMake 3.25+, Ninja, and a C++20 compiler (Apple Clang 15+, Clang 17+ or GCC 13+).
+
+```bash
+cmake --preset debug          # configure (downloads GoogleTest on first run)
+cmake --build --preset debug  # build
+ctest --preset debug          # run the tests
+./build/debug/axon --version
+```
+
+Other presets: `asan` (AddressSanitizer + UBSan) and `release` (optimized).
 
 ## License
 
