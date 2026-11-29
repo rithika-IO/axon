@@ -1,0 +1,42 @@
+# Tensor core design
+
+Status: accepted (Phase 2). This records the decisions behind the `Tensor` type.
+
+## Memory model
+
+    Tensor      handle held by users; copying it shares the TensorImpl
+      │ shared_ptr
+    TensorImpl  shape, strides, offset (Phase 3 adds grad and grad_fn)
+      │ shared_ptr
+    Storage     the floats, one std::vector<float>
+
+| Action              | Result                                     | Data copied? |
+| ------------------- | ------------------------------------------ | ------------ |
+| `Tensor b = a;`     | same TensorImpl                            | No           |
+| a view (transpose…) | new TensorImpl, same Storage               | No           |
+| `a.clone()`         | new TensorImpl and new Storage             | Yes          |
+
+Two levels exist because Phase 3 attaches gradients to a tensor (TensorImpl),
+not to raw data (Storage): a view shares data but is a separate graph node.
+
+## Decisions
+
+| ID  | Decision | Reason |
+| --- | -------- | ------ |
+| D1  | `std::size_t` for sizes, indices, strides and dims; no negative indices | Matches the standard library; avoids casts under `-Wconversion`. Size-0 tests guard against unsigned wrap-around. |
+| D2  | `Shape` = `std::vector<std::size_t>` | Simple, any rank; the alias allows changing it later. |
+| D3  | Tensor → TensorImpl → Storage, with Pimpl | See memory model; internals stay private. |
+| D4  | No default constructor | Class invariant: every Tensor is valid. |
+| D5  | `at()` reads, `set()` writes, both always bounds-checked | Element access is not a hot path; one write path lets Phase 3 forbid in-place writes during recording. |
+| D6  | Operations are free functions; operators forward to them | Symmetric inputs, small class, one hook per op for autograd. |
+| D7  | `axon::Generator`: `std::mt19937` plus our own uniform and normal distributions | Standard distributions differ between libc++ and libstdc++; ours give identical results on every platform. |
+| D8  | `reshape` is a view when contiguous, otherwise copies | A view of non-contiguous data would read elements in the wrong order. |
+| D9  | `axon::Error` base; `ShapeError`, `IndexError` derive from it | One catch for all engine errors; messages include the shapes involved. |
+| D10 | Rank-0 tensors and size-0 dimensions are supported | Losses are rank 0; edge cases are cheaper to design in than retrofit. |
+
+## Rules that follow
+
+- Elements are stored in row-major (C) order: the last dimension is contiguous.
+- Broadcasting follows NumPy: compare dimensions from the right; sizes must
+  match or one of them must be 1; missing dimensions count as 1.
+- A broadcast dimension is represented by a stride of 0 (no data is duplicated).
