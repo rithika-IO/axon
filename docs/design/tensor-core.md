@@ -29,7 +29,7 @@ not to raw data (Storage): a view shares data but is a separate graph node.
 | D4  | No default constructor | Class invariant: every Tensor is valid. |
 | D5  | `at()` reads, `set()` writes, both always bounds-checked | Element access is not a hot path; one write path lets Phase 3 forbid in-place writes during recording. |
 | D6  | Operations are free functions; operators forward to them | Symmetric inputs, small class, one hook per op for autograd. |
-| D7  | `axon::Generator`: `std::mt19937` plus our own uniform and normal distributions | Standard distributions differ between libc++ and libstdc++; ours give identical results on every platform. |
+| D7  | `axon::Generator`: `std::mt19937` plus our own uniform and normal transforms | The standard distributions give different numbers on libc++ (macOS) and libstdc++ (Linux). Ours read the same raw stream everywhere: same machine and seed always give identical results, and platforms agree except for rare last-bit differences from `log`/`sin`/`cos` and fused multiply-add. ||
 | D8  | `reshape` is a view when contiguous, otherwise copies | A view of non-contiguous data would read elements in the wrong order. |
 | D9  | `axon::Error` base; `ShapeError`, `IndexError` derive from it | One catch for all engine errors; messages include the shapes involved. |
 | D10 | Rank-0 tensors and size-0 dimensions are supported | Losses are rank 0; edge cases are cheaper to design in than retrofit. |
