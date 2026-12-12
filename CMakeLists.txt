@@ -37,8 +37,14 @@ endif()
 # ---- Library: axon_core -------------------------------------------------
 add_library(axon_core
         src/version.cpp
-        src/tensor/shape.cpp)
+        src/runtime/generator.cpp
+        src/tensor/shape.cpp
+        src/tensor/tensor.cpp)
 add_library(axon::core ALIAS axon_core)
+
+target_include_directories(axon_core
+        PUBLIC ${PROJECT_SOURCE_DIR}/include
+        PRIVATE ${PROJECT_SOURCE_DIR}/src)
 
 target_include_directories(axon_core PUBLIC ${PROJECT_SOURCE_DIR}/include)
 target_compile_features(axon_core PUBLIC cxx_std_20)
