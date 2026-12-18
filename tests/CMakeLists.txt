@@ -16,7 +16,8 @@ add_executable(axon_tests
         version_test.cpp
         runtime/generator_test.cpp
         tensor/shape_test.cpp
-        tensor/tensor_test.cpp)
+        tensor/tensor_test.cpp
+        tensor/view_test.cpp)
 target_link_libraries(axon_tests PRIVATE axon::core axon_warnings GTest::gtest_main)
 
 include(GoogleTest)

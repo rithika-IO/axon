@@ -18,7 +18,7 @@ struct TensorImpl;
 /// An n-dimensional array of floats.
 ///
 /// A Tensor is a handle: copying it is cheap and the copy shares the same data.
-/// Use clone() (step 2.3) for an independent copy. See docs/design/tensor-core.md.
+/// Use clone() for an independent copy. See docs/design/tensor-core.md.
 class Tensor {
   public:
     // ---- Creation -------------------------------------------------------
@@ -36,16 +36,33 @@ class Tensor {
     [[nodiscard]] std::size_t rank() const noexcept;
     [[nodiscard]] std::size_t numel() const noexcept;
     [[nodiscard]] bool is_contiguous() const noexcept;
+    /// True if both tensors read and write the same Storage (e.g. one is a view of the other).
+    [[nodiscard]] bool shares_storage_with(const Tensor& other) const noexcept;
 
     // ---- Element access (always bounds-checked) ------------------------
     [[nodiscard]] float at(std::initializer_list<std::size_t> index) const;
+    /// Throws axon::Error on a broadcast view (D11).
     void set(std::initializer_list<std::size_t> index, float value);
     /// The value of a tensor holding exactly one element.
     [[nodiscard]] float item() const;
 
+    // ---- Views (share storage) ------------------------------------------
+    /// Same elements in a new shape. A view if contiguous, otherwise a copy (D8).
+    [[nodiscard]] Tensor reshape(Shape new_shape) const;
+    /// Swaps dimensions dim0 and dim1.
+    [[nodiscard]] Tensor transpose(std::size_t dim0, std::size_t dim1) const;
+    /// Keeps positions [start, end) of dimension `dim`.
+    [[nodiscard]] Tensor slice(std::size_t dim, std::size_t start, std::size_t end) const;
+    /// Expands to `target` following NumPy broadcasting; the result is read-only (D11).
+    [[nodiscard]] Tensor broadcast_to(const Shape& target) const;
+
     // ---- Copies ---------------------------------------------------------
     /// All elements in row-major order, as a new vector.
     [[nodiscard]] std::vector<float> to_vector() const;
+    /// This tensor if it is already contiguous, otherwise a contiguous copy.
+    [[nodiscard]] Tensor contiguous() const;
+    /// A contiguous copy with its own storage.
+    [[nodiscard]] Tensor clone() const;
 
   private:
     explicit Tensor(std::shared_ptr<detail::TensorImpl> impl);
