@@ -19,6 +19,21 @@ Status: accepted (Phase 2). This records the decisions behind the `Tensor` type.
 Two levels exist because Phase 3 attaches gradients to a tensor (TensorImpl),
 not to raw data (Storage): a view shares data but is a separate graph node.
 
+## Views
+
+A view is a new TensorImpl that shares the same Storage, with its own shape,
+strides and offset. Writing through a view changes what the original sees.
+
+- `reshape`: same offset, contiguous strides for the new shape. It is a view
+  only when the tensor is contiguous; otherwise it copies first, as
+  `contiguous().reshape(...)` (D8). It is the only view operation that can copy.
+- `transpose`: swaps two entries of shape and strides.
+- `slice`: keeps positions `[start, end)` of one dimension by moving the offset.
+- `broadcast_to`: expands size-1 or missing dimensions with stride 0 (read-only, D11).
+
+`contiguous()` copies only when the tensor is not already contiguous;
+`clone()` always copies.
+
 ## Decisions
 
 | ID  | Decision | Reason |
@@ -33,6 +48,7 @@ not to raw data (Storage): a view shares data but is a separate graph node.
 | D8  | `reshape` is a view when contiguous, otherwise copies | A view of non-contiguous data would read elements in the wrong order. |
 | D9  | `axon::Error` base; `ShapeError`, `IndexError` derive from it | One catch for all engine errors; messages include the shapes involved. |
 | D10 | Rank-0 tensors and size-0 dimensions are supported | Losses are rank 0; edge cases are cheaper to design in than retrofit. |
+| D11 | Broadcast views are read-only. `set()` throws `axon::Error` when the tensor has stride 0 in any dimension whose size is greater than 1 | One stored number then appears at several positions. `contiguous()` and `clone()` of such a view are writable. |
 
 ## Rules that follow
 
