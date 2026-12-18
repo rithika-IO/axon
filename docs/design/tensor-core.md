@@ -34,6 +34,18 @@ strides and offset. Writing through a view changes what the original sees.
 `contiguous()` copies only when the tensor is not already contiguous;
 `clone()` always copies.
 
+## Operations
+
+Elementwise operations live in `axon/ops.hpp` as free functions, with
+operators that forward to them (D6).
+
+- Binary ops broadcast both inputs (NumPy rules, see below). A scalar operand
+  becomes a rank-0 tensor first.
+- Every op returns a new contiguous tensor that shares storage with neither
+  input, even when the shapes already match.
+- There are no in-place operations yet.
+- Special values follow IEEE 754 (D12).
+
 ## Decisions
 
 | ID  | Decision | Reason |
@@ -49,6 +61,7 @@ strides and offset. Writing through a view changes what the original sees.
 | D9  | `axon::Error` base; `ShapeError`, `IndexError` derive from it | One catch for all engine errors; messages include the shapes involved. |
 | D10 | Rank-0 tensors and size-0 dimensions are supported | Losses are rank 0; edge cases are cheaper to design in than retrofit. |
 | D11 | Broadcast views are read-only. `set()` throws `axon::Error` when the tensor has stride 0 in any dimension whose size is greater than 1 | One stored number then appears at several positions. `contiguous()` and `clone()` of such a view are writable. |
+| D12 | Arithmetic follows IEEE 754: division by zero gives +/-inf, `log(0)` gives -inf, `log` of a negative number gives NaN, and NaN propagates. No exceptions are thrown for these values | Matches every numerics library; checking each element would slow every operation; Phase 4's stable loss avoids producing them. |
 
 ## Rules that follow
 
