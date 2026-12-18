@@ -38,6 +38,7 @@ endif()
 add_library(axon_core
         src/version.cpp
         src/runtime/generator.cpp
+        src/tensor/ops.cpp
         src/tensor/shape.cpp
         src/tensor/tensor.cpp)
 add_library(axon::core ALIAS axon_core)
