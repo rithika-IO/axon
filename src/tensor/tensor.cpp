@@ -6,6 +6,7 @@
 #include <string>
 #include <utility>
 
+#include "tensor/strided.hpp"
 #include "tensor/tensor_impl.hpp"
 
 namespace axon {
@@ -17,6 +18,18 @@ std::shared_ptr<detail::TensorImpl> make_contiguous_impl(Shape shape, std::vecto
     impl->strides = contiguous_strides(shape); // must happen before shape is moved
     impl->shape = std::move(shape);
     impl->storage = std::make_shared<detail::Storage>(detail::Storage{std::move(data)});
+    return impl;
+}
+
+// A new TensorImpl that looks at an existing Storage: the basis of every view.
+std::shared_ptr<detail::TensorImpl> make_view_impl(std::shared_ptr<detail::Storage> storage,
+                                                   Shape shape, Strides strides,
+                                                   std::size_t offset) {
+    auto impl = std::make_shared<detail::TensorImpl>();
+    impl->storage = std::move(storage);
+    impl->shape = std::move(shape);
+    impl->strides = std::move(strides);
+    impl->offset = offset;
     return impl;
 }
 
@@ -104,6 +117,10 @@ bool Tensor::is_contiguous() const noexcept {
     return true;
 }
 
+bool Tensor::shares_storage_with(const Tensor& other) const noexcept {
+    return impl_->storage == other.impl_->storage;
+}
+
 // ---- Element access -----------------------------------------------------
 
 std::size_t Tensor::storage_index(std::initializer_list<std::size_t> index) const {
@@ -131,6 +148,16 @@ float Tensor::at(std::initializer_list<std::size_t> index) const {
 }
 
 void Tensor::set(std::initializer_list<std::size_t> index, float value) {
+    // D11: a stride-0 dimension of size > 1 shows one stored number at several
+    // positions, so writing one position would silently change the others.
+    for (std::size_t dim = 0; dim < rank(); ++dim) {
+        if (impl_->strides[dim] == 0 && impl_->shape[dim] > 1) {
+            throw Error("set: tensor with shape " + shape_to_string(impl_->shape) +
+                        " and strides " + shape_to_string(impl_->strides) +
+                        " is a broadcast view and is read-only; call contiguous() or clone() "
+                        "first");
+        }
+    }
     impl_->storage->data[storage_index(index)] = value;
 }
 
@@ -142,39 +169,105 @@ float Tensor::item() const {
     return impl_->storage->data[impl_->offset];
 }
 
+// ---- Views --------------------------------------------------------------
+
+Tensor Tensor::reshape(Shape new_shape) const {
+    const std::size_t new_count = axon::numel(new_shape);
+    if (new_count != numel()) {
+        throw ShapeError("reshape: cannot reshape shape " + shape_to_string(impl_->shape) +
+                         " with " + std::to_string(numel()) + " elements to shape " +
+                         shape_to_string(new_shape) + " with " + std::to_string(new_count) +
+                         " elements");
+    }
+    if (!is_contiguous()) {
+        // D8: a view of non-contiguous data would read elements in the wrong order.
+        return contiguous().reshape(std::move(new_shape));
+    }
+    Strides new_strides = axon::contiguous_strides(new_shape); // before new_shape is moved
+    return Tensor{make_view_impl(impl_->storage, std::move(new_shape), std::move(new_strides),
+                                 impl_->offset)};
+}
+
+Tensor Tensor::transpose(std::size_t dim0, std::size_t dim1) const {
+    if (dim0 >= rank() || dim1 >= rank()) {
+        throw IndexError("transpose: dimensions " + std::to_string(dim0) + " and " +
+                         std::to_string(dim1) + " are not both valid for shape " +
+                         shape_to_string(impl_->shape));
+    }
+    Shape new_shape = impl_->shape;
+    Strides new_strides = impl_->strides;
+    std::swap(new_shape[dim0], new_shape[dim1]);
+    std::swap(new_strides[dim0], new_strides[dim1]);
+    return Tensor{make_view_impl(impl_->storage, std::move(new_shape), std::move(new_strides),
+                                 impl_->offset)};
+}
+
+Tensor Tensor::slice(std::size_t dim, std::size_t start, std::size_t end) const {
+    if (dim >= rank()) {
+        throw IndexError("slice: dimension " + std::to_string(dim) +
+                         " is out of range for shape " + shape_to_string(impl_->shape));
+    }
+    if (start > end || end > impl_->shape[dim]) {
+        throw IndexError("slice: range [" + std::to_string(start) + ", " + std::to_string(end) +
+                         ") is invalid for dimension " + std::to_string(dim) + " of shape " +
+                         shape_to_string(impl_->shape));
+    }
+    Shape new_shape = impl_->shape;
+    new_shape[dim] = end - start;
+    const std::size_t new_offset = impl_->offset + start * impl_->strides[dim];
+    return Tensor{make_view_impl(impl_->storage, std::move(new_shape), impl_->strides,
+                                 new_offset)};
+}
+
+Tensor Tensor::broadcast_to(const Shape& target) const {
+    const Shape& source = impl_->shape;
+
+    // Valid only if broadcasting the two shapes gives exactly `target`.
+    // broadcast_shapes throws for incompatible shapes; we turn both failures
+    // into one message.
+    bool valid = false;
+    try {
+        valid = axon::broadcast_shapes(source, target) == target;
+    } catch (const ShapeError&) {
+        valid = false;
+    }
+    if (!valid) {
+        throw ShapeError("broadcast_to: cannot broadcast shape " + shape_to_string(source) +
+                         " to shape " + shape_to_string(target));
+    }
+
+    // Align from the right. Missing leading dimensions keep stride 0; a size-1
+    // dimension that grows also gets stride 0; equal sizes keep their stride.
+    Strides new_strides(target.size(), 0);
+    const std::size_t lead = target.size() - source.size(); // valid => source is not longer
+    for (std::size_t i = 0; i < source.size(); ++i) {
+        if (source[i] == target[lead + i]) {
+            new_strides[lead + i] = impl_->strides[i];
+        }
+    }
+    return Tensor{make_view_impl(impl_->storage, target, std::move(new_strides), impl_->offset)};
+}
+
 // ---- Copies -------------------------------------------------------------
 
 std::vector<float> Tensor::to_vector() const {
-    const std::size_t count = numel();
     std::vector<float> out;
-    out.reserve(count);
-    if (count == 0) {
-        return out;
-    }
-
-    const Shape& shape = impl_->shape;
-    const Strides& strides = impl_->strides;
+    out.reserve(numel());
     const std::vector<float>& data = impl_->storage->data;
-
-    // Visit every element in row-major order, like an odometer: the last
-    // dimension turns fastest, and when it passes its end it resets to 0 and
-    // carries one step into the dimension before it.
-    std::vector<std::size_t> index(shape.size(), 0);
-    std::size_t position = impl_->offset;
-    for (std::size_t n = 0; n < count; ++n) {
-        out.push_back(data[position]);
-        for (std::size_t d = shape.size(); d > 0; --d) {
-            const std::size_t dim = d - 1;
-            ++index[dim];
-            position += strides[dim];
-            if (index[dim] < shape[dim]) {
-                break;
-            }
-            position -= index[dim] * strides[dim]; // undo the whole run of this dimension
-            index[dim] = 0;
-        }
-    }
+    detail::for_each_position(impl_->shape, impl_->strides, impl_->offset,
+                              [&](std::size_t position) { out.push_back(data[position]); });
     return out;
+}
+
+Tensor Tensor::contiguous() const {
+    if (is_contiguous()) {
+        return *this;
+    }
+    return from_vector(impl_->shape, to_vector());
+}
+
+Tensor Tensor::clone() const {
+    return from_vector(impl_->shape, to_vector());
 }
 
 } // namespace axon
