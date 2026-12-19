@@ -46,6 +46,13 @@ operators that forward to them (D6).
 - There are no in-place operations yet.
 - Special values follow IEEE 754 (D12).
 
+Reductions (`sum`, `mean`, `max`, `argmax`) combine elements either over the
+whole tensor, giving a rank-0 result, or along one dimension. With `keepdim`
+the reduced dimension stays with size 1, so the result broadcasts against the
+input (as in `x - max(x, 1, true)`); without it the dimension is removed. Along
+a dimension, "no elements" in D14 means the reduced dimension has size 0.
+Results are new contiguous tensors; accumulation and edge cases follow D13 and D14.
+
 ## Decisions
 
 | ID  | Decision | Reason |
@@ -62,6 +69,8 @@ operators that forward to them (D6).
 | D10 | Rank-0 tensors and size-0 dimensions are supported | Losses are rank 0; edge cases are cheaper to design in than retrofit. |
 | D11 | Broadcast views are read-only. `set()` throws `axon::Error` when the tensor has stride 0 in any dimension whose size is greater than 1 | One stored number then appears at several positions. `contiguous()` and `clone()` of such a view are writable. |
 | D12 | Arithmetic follows IEEE 754: division by zero gives +/-inf, `log(0)` gives -inf, `log` of a negative number gives NaN, and NaN propagates. No exceptions are thrown for these values | Matches every numerics library; checking each element would slow every operation; Phase 4's stable loss avoids producing them. |
+| D13 | Reductions accumulate in double and convert the result to float | float keeps about 7 significant digits, so a running float total loses small values (for example 1e8 + 1 - 1e8 gives 0 in float and 1 in double); double accumulation is cheap. |
+| D14 | Reduction edge cases: sum of no elements is 0; mean of no elements is NaN (0/0, per D12); max and argmax of no elements throw ShapeError; argmax ties return the first position; NaN propagates through max, and argmax returns the position of the first NaN; argmax positions are stored as float, exact below 2^24 | Each case gets one fixed answer, so callers and tests never depend on accidental behaviour. |
 
 ## Rules that follow
 
