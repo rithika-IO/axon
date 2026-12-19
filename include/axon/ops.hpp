@@ -84,4 +84,9 @@ namespace axon {
 /// Position of the largest value along `dim` (first on ties, first NaN if any), as float.
 [[nodiscard]] Tensor argmax(const Tensor& a, std::size_t dim, bool keepdim = false);
 
+// ---- Matrix ---------------------------------------------------------------
+/// Matrix product of a (m, k) and b (k, n), giving (m, n). Throws ShapeError unless both are
+/// rank 2 with matching inner sizes. Accumulates in float (D15).
+[[nodiscard]] Tensor matmul(const Tensor& a, const Tensor& b);
+
 } // namespace axon

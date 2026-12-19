@@ -45,6 +45,9 @@ class Tensor {
     void set(std::initializer_list<std::size_t> index, float value);
     /// The value of a tensor holding exactly one element.
     [[nodiscard]] float item() const;
+    /// Address of the first element. Throws axon::Error unless the tensor is contiguous.
+    /// Owns nothing: valid only while this tensor, or a view sharing its storage, is alive.
+    [[nodiscard]] const float* data() const;
 
     // ---- Views (share storage) ------------------------------------------
     /// Same elements in a new shape. A view if contiguous, otherwise a copy (D8).
