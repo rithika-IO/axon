@@ -169,6 +169,20 @@ float Tensor::item() const {
     return impl_->storage->data[impl_->offset];
 }
 
+const float* Tensor::data() const {
+    if (!is_contiguous()) {
+        throw Error("data: tensor with shape " + shape_to_string(impl_->shape) + " and strides " +
+                    shape_to_string(impl_->strides) +
+                    " is not contiguous; call contiguous() first");
+    }
+    if (numel() == 0) {
+        // Nothing may be read. An empty slice can have an offset past the end of
+        // the storage, and computing that address would be undefined behaviour.
+        return impl_->storage->data.data();
+    }
+    return impl_->storage->data.data() + impl_->offset;
+}
+
 // ---- Views --------------------------------------------------------------
 
 Tensor Tensor::reshape(Shape new_shape) const {
