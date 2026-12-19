@@ -53,6 +53,14 @@ input (as in `x - max(x, 1, true)`); without it the dimension is removed. Along
 a dimension, "no elements" in D14 means the reduced dimension has size 0.
 Results are new contiguous tensors; accumulation and edge cases follow D13 and D14.
 
+## Kernels
+
+Kernels are the low-level loops that do the arithmetic. They live in
+`src/kernels/`, take only raw pointers and sizes, know nothing about Tensor,
+and never throw. The operation layer (e.g. `matmul` in `src/tensor/`)
+validates shapes, makes inputs contiguous, allocates the result and then
+calls the kernel. Phase 6 adds faster kernels with the same signature.
+
 ## Decisions
 
 | ID  | Decision | Reason |
@@ -71,6 +79,7 @@ Results are new contiguous tensors; accumulation and edge cases follow D13 and D
 | D12 | Arithmetic follows IEEE 754: division by zero gives +/-inf, `log(0)` gives -inf, `log` of a negative number gives NaN, and NaN propagates. No exceptions are thrown for these values | Matches every numerics library; checking each element would slow every operation; Phase 4's stable loss avoids producing them. |
 | D13 | Reductions accumulate in double and convert the result to float | float keeps about 7 significant digits, so a running float total loses small values (for example 1e8 + 1 - 1e8 gives 0 in float and 1 in double); double accumulation is cheap. |
 | D14 | Reduction edge cases: sum of no elements is 0; mean of no elements is NaN (0/0, per D12); max and argmax of no elements throw ShapeError; argmax ties return the first position; NaN propagates through max, and argmax returns the position of the first NaN; argmax positions are stored as float, exact below 2^24 | Each case gets one fixed answer, so callers and tests never depend on accidental behaviour. |
+| D15 | `matmul` takes two rank-2 tensors (m, k) and (k, n) and returns (m, n); other ranks and mismatched inner sizes throw ShapeError. The kernel accumulates in float (unlike D13). k = 0 gives zeros. `Tensor::data()` requires a contiguous tensor | Float accumulation because it is the hot loop and every fast kernel works in float; tests compare with a tolerance. |
 
 ## Rules that follow
 
