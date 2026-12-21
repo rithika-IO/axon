@@ -1,6 +1,6 @@
 # Tensor core design
 
-Status: accepted (Phase 2). This records the decisions behind the `Tensor` type.
+Status: accepted, implemented (Phase 2 complete). This records the decisions behind the `Tensor` type.
 
 ## Memory model
 

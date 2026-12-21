@@ -11,18 +11,27 @@ A deep learning engine written from scratch in C++, covering both halves of the 
 The engine uses only the C++20 standard library. The first target is training a multilayer
 perceptron on MNIST to about 97% test accuracy.
 
-> **Status:** early development (Phase 1, project setup). Nothing is usable yet.
+> **Status:** Phase 2 (tensor library) is complete. Next milestone: training an MLP on MNIST.
 
-## Planned features
+## Progress
 
-| Area        | What it will do                                                      |
-| ----------- | -------------------------------------------------------------------- |
-| Tensor      | N-dimensional arrays with views, strides and broadcasting            |
-| Autograd    | Gradients for every operation, verified by numerical gradient checks |
-| Training    | Linear, ReLU, Sequential, cross-entropy, SGD and Adam                |
-| Model files | A versioned binary format with full validation of untrusted input    |
-| CLI         | `axon train`, `axon eval`, `axon predict`, `axon bench`              |
-| Inference   | Tiled, NEON and multithreaded kernels, plus int8 quantization        |
+| Area                | Status  | What it covers                                                   |
+| ------------------- | ------- | ---------------------------------------------------------------- |
+| Tensor core         | Done    | Views, broadcasting, elementwise ops, reductions, matmul         |
+| Autograd            | Planned | Gradients for every operation, verified by numerical checks      |
+| Training on MNIST   | Planned | Linear, ReLU, Sequential, cross-entropy and SGD; an MLP to ~97%  |
+| CLI and model files | Planned | `axon train`, `axon eval`, `axon predict`; versioned model files |
+| Performance         | Planned | Benchmarked matmul, measured with `axon bench`                   |
+
+## Roadmap
+
+Planned after v1.0:
+
+- Adam optimizer
+- NEON SIMD kernels
+- Multithreading
+- int8 quantization
+- Convolution layers
 
 ## Building
 
@@ -36,6 +45,49 @@ ctest --preset debug          # run the tests
 ```
 
 Other presets: `asan` (AddressSanitizer + UBSan) and `release` (optimized).
+
+## Example
+
+A trimmed version of [examples/tensor_basics.cpp](examples/tensor_basics.cpp):
+
+```cpp
+#include "axon/generator.hpp"
+#include "axon/ops.hpp"
+#include "axon/tensor.hpp"
+
+#include <iostream>
+
+int main() {
+    using axon::Tensor;
+
+    const Tensor a = Tensor::from_vector({2, 3}, {1, 2, 3, 4, 5, 6});
+    const Tensor bias = Tensor::from_vector({3}, {10, 20, 30});
+    std::cout << a + bias << '\n'; // bias is broadcast across both rows
+
+    axon::Generator gen{42}; // fixed seed: same numbers on every run
+    const Tensor w = Tensor::uniform({3, 2}, -1.0f, 1.0f, gen);
+    const Tensor y = axon::matmul(a, w); // (2, 3) x (3, 2) gives (2, 2)
+    std::cout << y << '\n' << axon::argmax(y, 1) << '\n';
+}
+```
+
+Build with the `debug` preset as above, then run the full example:
+
+```bash
+./build/debug/axon_example_tensor_basics
+```
+
+Part of its output:
+
+```text
+a + bias:
+tensor([[11, 22, 33],
+        [14, 25, 36]], shape=(2, 3))
+
+y = matmul(a, w):
+tensor([[2.9439, 1.00497],
+        [6.28739, 2.56298]], shape=(2, 2))
+```
 
 ## License
 
