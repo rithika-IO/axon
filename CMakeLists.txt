@@ -15,6 +15,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 option(AXON_BUILD_TESTS "Build the unit tests" ON)
 option(AXON_ENABLE_SANITIZERS "Build with AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
 option(AXON_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
+option(AXON_BUILD_EXAMPLES "Build the example programs" ON)
 
 # ---- Sanitizers (whole build) -------------------------------------------
 if(AXON_ENABLE_SANITIZERS)
@@ -41,6 +42,7 @@ add_library(axon_core
         src/runtime/generator.cpp
         src/tensor/matmul.cpp
         src/tensor/ops.cpp
+        src/tensor/print.cpp
         src/tensor/reductions.cpp
         src/tensor/shape.cpp
         src/tensor/tensor.cpp)
@@ -59,6 +61,12 @@ target_link_libraries(axon_core PRIVATE axon_warnings)
 add_executable(axon_cli apps/cli/main.cpp)
 set_target_properties(axon_cli PROPERTIES OUTPUT_NAME axon)
 target_link_libraries(axon_cli PRIVATE axon::core axon_warnings)
+
+# ---- Examples -----------------------------------------------------------
+if(AXON_BUILD_EXAMPLES)
+    add_executable(axon_example_tensor_basics examples/tensor_basics.cpp)
+    target_link_libraries(axon_example_tensor_basics PRIVATE axon::core axon_warnings)
+endif()
 
 # ---- Tests --------------------------------------------------------------
 if(AXON_BUILD_TESTS)
