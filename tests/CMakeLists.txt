@@ -17,6 +17,7 @@ add_executable(axon_tests
         runtime/generator_test.cpp
         tensor/matmul_test.cpp
         tensor/ops_test.cpp
+        tensor/print_test.cpp
         tensor/reduction_test.cpp
         tensor/shape_test.cpp
         tensor/tensor_test.cpp

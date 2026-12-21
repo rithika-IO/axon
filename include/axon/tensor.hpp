@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <initializer_list>
+#include <iosfwd>
 #include <memory>
 #include <vector>
 
@@ -74,5 +75,9 @@ class Tensor {
 
     std::shared_ptr<detail::TensorImpl> impl_;
 };
+
+/// Writes t as tensor([...], shape=(...)): nested brackets per dimension, values in the
+/// stream's own float format, a summary of the first 6 values if numel() > 1000.
+std::ostream& operator<<(std::ostream& out, const Tensor& t);
 
 } // namespace axon
