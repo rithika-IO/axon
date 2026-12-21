@@ -24,3 +24,6 @@ data/
 # ---- Benchmark and training output -------------------------------------
 *.csv
 !docs/**/*.csv
+
+# Personal Claude Code settings (approvals saved by "don't ask again")
+.claude/settings.local.json
