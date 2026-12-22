@@ -62,6 +62,23 @@ struct AddNode final : detail::Node {
     }
 };
 
+// d(a - b)/da = 1, d(a - b)/db = -1.
+struct SubNode final : detail::Node {
+    [[nodiscard]] std::vector<Tensor> backward(const Tensor& grad_output) const override {
+        return {detail::sum_to(grad_output, input_shape(0)),
+                detail::sum_to(neg(grad_output), input_shape(1))};
+    }
+};
+
+// d(a * b)/da = b, d(a * b)/db = a: each input's gradient uses the other input's values,
+// which the node keeps alive.
+struct MulNode final : detail::Node {
+    [[nodiscard]] std::vector<Tensor> backward(const Tensor& grad_output) const override {
+        return {detail::sum_to(mul(grad_output, input(1)), input_shape(0)),
+                detail::sum_to(mul(grad_output, input(0)), input_shape(1))};
+    }
+};
+
 // d(-a)/da = -1.
 struct NegNode final : detail::Node {
     [[nodiscard]] std::vector<Tensor> backward(const Tensor& grad_output) const override {
@@ -79,11 +96,13 @@ Tensor add(const Tensor& a, const Tensor& b) {
 }
 
 Tensor sub(const Tensor& a, const Tensor& b) {
-    return binary_op(a, b, [](float x, float y) { return x - y; });
+    return detail::record<SubNode>(binary_op(a, b, [](float x, float y) { return x - y; }),
+                                   {a, b});
 }
 
 Tensor mul(const Tensor& a, const Tensor& b) {
-    return binary_op(a, b, [](float x, float y) { return x * y; });
+    return detail::record<MulNode>(binary_op(a, b, [](float x, float y) { return x * y; }),
+                                   {a, b});
 }
 
 Tensor div(const Tensor& a, const Tensor& b) {

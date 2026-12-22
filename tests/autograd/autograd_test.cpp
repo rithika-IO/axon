@@ -214,6 +214,67 @@ TEST(AutogradBackward, NeedsRequiresGrad) {
     EXPECT_THROW(axon::sum(Tensor::ones({2})).backward(), axon::Error);
 }
 
+// ---- sub and mul ----------------------------------------------------------
+
+TEST(AutogradBackward, SubGivesPlusAndMinusOnes) {
+    const Tensor a = param({2}, {1, 2});
+    const Tensor b = param({2}, {5, 7});
+    axon::sum(a - b).backward();
+    EXPECT_EQ(a.grad().to_vector(), (std::vector<float>{1, 1}));
+    EXPECT_EQ(b.grad().to_vector(), (std::vector<float>{-1, -1}));
+}
+
+TEST(AutogradBackward, MulGivesEachInputTheOther) {
+    const Tensor a = param({3}, {1, 2, 3});
+    const Tensor b = param({3}, {4, 5, 6});
+    axon::sum(a * b).backward();
+    EXPECT_EQ(a.grad().to_vector(), (std::vector<float>{4, 5, 6}));
+    EXPECT_EQ(b.grad().to_vector(), (std::vector<float>{1, 2, 3}));
+}
+
+TEST(AutogradBackward, SquareGivesTwiceTheInput) {
+    const Tensor x = param({3}, {1, -2, 3});
+    axon::sum(x * x).backward();
+    EXPECT_EQ(x.grad().to_vector(), (std::vector<float>{2, -4, 6}));
+}
+
+TEST(AutogradBackward, BroadcastMulSumsOverRepeatedPositions) {
+    // col * row is the (2, 3) outer product col[i] * row[j].
+    const Tensor col = param({2, 1}, {1, 2});
+    const Tensor row = param({1, 3}, {10, 20, 30});
+    axon::sum(col * row).backward();
+    // d/dcol[i] = sum over j of row[j] = 60; d/drow[j] = sum over i of col[i] = 3.
+    EXPECT_EQ(col.grad().shape(), (Shape{2, 1}));
+    EXPECT_EQ(col.grad().to_vector(), (std::vector<float>{60, 60}));
+    EXPECT_EQ(row.grad().shape(), (Shape{1, 3}));
+    EXPECT_EQ(row.grad().to_vector(), (std::vector<float>{3, 3, 3}));
+}
+
+TEST(AutogradBackward, ScalarMulAndSubForms) {
+    Tensor x = param({2}, {1, 2});
+    axon::sum(2.0f * x).backward();
+    EXPECT_EQ(x.grad().to_vector(), (std::vector<float>{2, 2}));
+    x.zero_grad();
+    axon::sum(x * 2.0f).backward();
+    EXPECT_EQ(x.grad().to_vector(), (std::vector<float>{2, 2}));
+    x.zero_grad();
+    axon::sum(1.0f - x).backward();
+    EXPECT_EQ(x.grad().to_vector(), (std::vector<float>{-1, -1}));
+    x.zero_grad();
+    axon::sum(x - 1.0f).backward();
+    EXPECT_EQ(x.grad().to_vector(), (std::vector<float>{1, 1}));
+}
+
+TEST(AutogradBackward, ChainRuleThroughMulAndSub) {
+    // loss = sum((x * y - x) * y) = sum(x * y^2 - x * y), so
+    // d/dx = y^2 - y and d/dy = 2 * x * y - x.
+    const Tensor x = param({2}, {1, 2});
+    const Tensor y = param({2}, {3, 4});
+    axon::sum((x * y - x) * y).backward();
+    EXPECT_EQ(x.grad().to_vector(), (std::vector<float>{6, 12}));
+    EXPECT_EQ(y.grad().to_vector(), (std::vector<float>{5, 14}));
+}
+
 // ---- writes (D17) ---------------------------------------------------------
 
 TEST(AutogradSet, ThrowsWhileRecording) {
