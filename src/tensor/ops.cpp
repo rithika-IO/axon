@@ -106,6 +106,7 @@ Tensor mul(const Tensor& a, const Tensor& b) {
 }
 
 Tensor div(const Tensor& a, const Tensor& b) {
+    detail::reject_if_recording("div", {a, b});
     return binary_op(a, b, [](float x, float y) { return x / y; });
 }
 
@@ -116,6 +117,7 @@ Tensor neg(const Tensor& a) {
 }
 
 Tensor relu(const Tensor& a) {
+    detail::reject_if_recording("relu", {a});
     // NaN < 0 is false, so NaN passes through unchanged.
     return unary_op(a, [](float x) { return x < 0.0f ? 0.0f : x; });
 }
@@ -123,10 +125,12 @@ Tensor relu(const Tensor& a) {
 // std:: prefix needed: inside namespace axon, a plain exp or log would find
 // axon::exp(const Tensor&) and axon::log(const Tensor&) instead.
 Tensor exp(const Tensor& a) {
+    detail::reject_if_recording("exp", {a});
     return unary_op(a, [](float x) { return std::exp(x); });
 }
 
 Tensor log(const Tensor& a) {
+    detail::reject_if_recording("log", {a});
     return unary_op(a, [](float x) { return std::log(x); });
 }
 

@@ -1,6 +1,7 @@
 #include "autograd/engine.hpp"
 
 #include "axon/autograd.hpp"
+#include "axon/errors.hpp"
 #include "axon/ops.hpp"
 #include "axon/shape.hpp"
 #include "axon/tensor.hpp"
@@ -8,6 +9,7 @@
 #include <cstddef>
 #include <initializer_list>
 #include <memory>
+#include <string>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -91,6 +93,19 @@ void attach(const Tensor& output, std::shared_ptr<Node> node,
     const std::shared_ptr<TensorImpl>& impl = TensorAccess::impl(output);
     impl->requires_grad = true;
     impl->grad_fn = std::move(node);
+}
+
+void reject_if_recording(const char* op, std::initializer_list<Tensor> inputs) {
+    if (!should_record(inputs)) {
+        return;
+    }
+    std::string shapes;
+    for (const Tensor& input : inputs) {
+        shapes += (shapes.empty() ? "" : " and ") + shape_to_string(input.shape());
+    }
+    throw Error(std::string(op) + ": has no gradient rule yet, but an input requires grad " +
+                "(input shapes " + shapes + "); call it under axon::NoGradGuard or on tensors " +
+                "that do not require grad (D18)");
 }
 
 Tensor sum_to(const Tensor& grad, const Shape& shape) {

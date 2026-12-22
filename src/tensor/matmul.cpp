@@ -8,11 +8,13 @@
 #include <utility>
 #include <vector>
 
+#include "autograd/engine.hpp"
 #include "kernels/matmul.hpp"
 
 namespace axon {
 
 Tensor matmul(const Tensor& a, const Tensor& b) {
+    detail::reject_if_recording("matmul", {a, b});
     if (a.rank() != 2 || b.rank() != 2) {
         throw ShapeError("matmul: needs two rank-2 tensors, got shapes " +
                          shape_to_string(a.shape()) + " and " + shape_to_string(b.shape()));

@@ -195,6 +195,7 @@ const float* Tensor::data() const {
 // ---- Views --------------------------------------------------------------
 
 Tensor Tensor::reshape(Shape new_shape) const {
+    detail::reject_if_recording("reshape", {*this});
     const std::size_t new_count = axon::numel(new_shape);
     if (new_count != numel()) {
         throw ShapeError("reshape: cannot reshape shape " + shape_to_string(impl_->shape) +
@@ -212,6 +213,7 @@ Tensor Tensor::reshape(Shape new_shape) const {
 }
 
 Tensor Tensor::transpose(std::size_t dim0, std::size_t dim1) const {
+    detail::reject_if_recording("transpose", {*this});
     if (dim0 >= rank() || dim1 >= rank()) {
         throw IndexError("transpose: dimensions " + std::to_string(dim0) + " and " +
                          std::to_string(dim1) + " are not both valid for shape " +
@@ -226,6 +228,7 @@ Tensor Tensor::transpose(std::size_t dim0, std::size_t dim1) const {
 }
 
 Tensor Tensor::slice(std::size_t dim, std::size_t start, std::size_t end) const {
+    detail::reject_if_recording("slice", {*this});
     if (dim >= rank()) {
         throw IndexError("slice: dimension " + std::to_string(dim) +
                          " is out of range for shape " + shape_to_string(impl_->shape));
@@ -243,6 +246,7 @@ Tensor Tensor::slice(std::size_t dim, std::size_t start, std::size_t end) const 
 }
 
 Tensor Tensor::broadcast_to(const Shape& target) const {
+    detail::reject_if_recording("broadcast_to", {*this});
     const Shape& source = impl_->shape;
 
     // Valid only if broadcasting the two shapes gives exactly `target`.
@@ -283,6 +287,7 @@ std::vector<float> Tensor::to_vector() const {
 }
 
 Tensor Tensor::contiguous() const {
+    detail::reject_if_recording("contiguous", {*this});
     if (is_contiguous()) {
         return *this;
     }
@@ -290,6 +295,7 @@ Tensor Tensor::contiguous() const {
 }
 
 Tensor Tensor::clone() const {
+    detail::reject_if_recording("clone", {*this});
     return from_vector(impl_->shape, to_vector());
 }
 
