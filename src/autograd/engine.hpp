@@ -34,6 +34,10 @@ template <typename NodeT>
     return output;
 }
 
+/// D18: throws axon::Error naming `op` when should_record(inputs), for operations that have
+/// no gradient rule yet. Call it first in such an operation, before any other work.
+void reject_if_recording(const char* op, std::initializer_list<Tensor> inputs);
+
 /// Sums `grad` down to `shape`, the shape of an input that was broadcast to grad's shape:
 /// leading dimensions the input did not have are summed away, and dimensions where the
 /// input has size 1 are summed with keepdim. Returns `grad` itself when the shapes match.

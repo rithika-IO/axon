@@ -151,26 +151,32 @@ Tensor sum(const Tensor& a) {
 }
 
 Tensor mean(const Tensor& a) {
+    detail::reject_if_recording("mean", {a});
     return reduce_all("mean", a, false, mean_reducer);
 }
 
 Tensor max(const Tensor& a) {
+    detail::reject_if_recording("max", {a});
     return reduce_all("max", a, true, max_reducer);
 }
 
 Tensor sum(const Tensor& a, std::size_t dim, bool keepdim) {
+    detail::reject_if_recording("sum", {a}); // only the whole-tensor sum has a gradient rule
     return reduce_dim("sum", a, dim, keepdim, false, sum_reducer);
 }
 
 Tensor mean(const Tensor& a, std::size_t dim, bool keepdim) {
+    detail::reject_if_recording("mean", {a});
     return reduce_dim("mean", a, dim, keepdim, false, mean_reducer);
 }
 
 Tensor max(const Tensor& a, std::size_t dim, bool keepdim) {
+    detail::reject_if_recording("max", {a});
     return reduce_dim("max", a, dim, keepdim, true, max_reducer);
 }
 
 Tensor argmax(const Tensor& a, std::size_t dim, bool keepdim) {
+    detail::reject_if_recording("argmax", {a});
     return reduce_dim("argmax", a, dim, keepdim, true, argmax_reducer);
 }
 
