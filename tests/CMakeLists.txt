@@ -15,6 +15,7 @@ FetchContent_MakeAvailable(googletest)
 add_executable(axon_tests
         version_test.cpp
         autograd/autograd_test.cpp
+        autograd/gradcheck_test.cpp
         autograd/grad_mode_test.cpp
         autograd/no_backward_test.cpp
         runtime/generator_test.cpp
@@ -25,6 +26,8 @@ add_executable(axon_tests
         tensor/shape_test.cpp
         tensor/tensor_test.cpp
         tensor/view_test.cpp)
+# Lets tests include shared helpers, e.g. "support/gradcheck.hpp".
+target_include_directories(axon_tests PRIVATE ${PROJECT_SOURCE_DIR}/tests)
 target_link_libraries(axon_tests PRIVATE axon::core axon_warnings GTest::gtest_main)
 
 include(GoogleTest)
