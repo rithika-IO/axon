@@ -1,5 +1,6 @@
 #include "axon/ops.hpp"
 
+#include "axon/autograd.hpp"
 #include "axon/shape.hpp"
 #include "axon/tensor.hpp"
 
@@ -8,6 +9,9 @@
 #include <limits>
 #include <utility>
 #include <vector>
+
+#include "autograd/engine.hpp"
+#include "autograd/node.hpp"
 
 namespace axon {
 
@@ -20,8 +24,12 @@ namespace {
 // and builds a new tensor. Phase 6 replaces these helpers with fast strided
 // kernels (deliberate technical debt).
 
+// Both helpers run in no-grad mode: their internal views and copies are not part of the
+// graph. Only the final result is recorded, by the public function that calls them.
+
 template <typename Op>
 Tensor binary_op(const Tensor& a, const Tensor& b, Op op) {
+    const NoGradGuard no_grad;
     Shape out = axon::broadcast_shapes(a.shape(), b.shape()); // throws ShapeError naming both
     const std::vector<float> x = a.broadcast_to(out).to_vector();
     const std::vector<float> y = b.broadcast_to(out).to_vector();
@@ -34,6 +42,7 @@ Tensor binary_op(const Tensor& a, const Tensor& b, Op op) {
 
 template <typename Op>
 Tensor unary_op(const Tensor& a, Op op) {
+    const NoGradGuard no_grad;
     std::vector<float> values = a.to_vector();
     for (float& v : values) {
         v = op(v);
@@ -41,12 +50,32 @@ Tensor unary_op(const Tensor& a, Op op) {
     return Tensor::from_vector(a.shape(), std::move(values));
 }
 
+// ---- Gradient rules (docs/design/autograd.md) ---------------------------
+// Each node gets the gradient of its output and returns one gradient per input. A broadcast
+// input was used at several output positions, so sum_to adds those positions up.
+
+// d(a + b)/da = d(a + b)/db = 1.
+struct AddNode final : detail::Node {
+    [[nodiscard]] std::vector<Tensor> backward(const Tensor& grad_output) const override {
+        return {detail::sum_to(grad_output, input_shape(0)),
+                detail::sum_to(grad_output, input_shape(1))};
+    }
+};
+
+// d(-a)/da = -1.
+struct NegNode final : detail::Node {
+    [[nodiscard]] std::vector<Tensor> backward(const Tensor& grad_output) const override {
+        return {neg(grad_output)};
+    }
+};
+
 } // namespace
 
 // ---- Binary -------------------------------------------------------------
 
 Tensor add(const Tensor& a, const Tensor& b) {
-    return binary_op(a, b, [](float x, float y) { return x + y; });
+    return detail::record<AddNode>(binary_op(a, b, [](float x, float y) { return x + y; }),
+                                   {a, b});
 }
 
 Tensor sub(const Tensor& a, const Tensor& b) {
@@ -64,7 +93,7 @@ Tensor div(const Tensor& a, const Tensor& b) {
 // ---- Unary --------------------------------------------------------------
 
 Tensor neg(const Tensor& a) {
-    return unary_op(a, [](float x) { return -x; });
+    return detail::record<NegNode>(unary_op(a, [](float x) { return -x; }), {a});
 }
 
 Tensor relu(const Tensor& a) {

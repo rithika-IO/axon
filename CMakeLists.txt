@@ -38,7 +38,9 @@ endif()
 # ---- Library: axon_core -------------------------------------------------
 add_library(axon_core
         src/version.cpp
+        src/autograd/engine.cpp
         src/autograd/grad_mode.cpp
+        src/autograd/node.cpp
         src/kernels/matmul_naive.cpp
         src/runtime/generator.cpp
         src/tensor/matmul.cpp

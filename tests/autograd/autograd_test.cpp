@@ -1,0 +1,263 @@
+#include "axon/autograd.hpp"
+#include "axon/errors.hpp"
+#include "axon/ops.hpp"
+#include "axon/shape.hpp"
+#include "axon/tensor.hpp"
+
+#include <cstddef>
+#include <utility>
+#include <vector>
+
+#include <gtest/gtest.h>
+
+using axon::NoGradGuard;
+using axon::Shape;
+using axon::Tensor;
+
+namespace {
+
+// A leaf that requires grad, like a parameter.
+Tensor param(Shape shape, std::vector<float> values) {
+    Tensor t = Tensor::from_vector(std::move(shape), std::move(values));
+    t.set_requires_grad(true);
+    return t;
+}
+
+} // namespace
+
+// ---- flags ----------------------------------------------------------------
+
+TEST(AutogradFlags, NewTensorIsALeafThatDoesNotRequireGrad) {
+    const Tensor t = Tensor::zeros({2});
+    EXPECT_TRUE(t.is_leaf());
+    EXPECT_FALSE(t.requires_grad());
+    EXPECT_FALSE(t.has_grad());
+}
+
+TEST(AutogradFlags, SetRequiresGradOnALeaf) {
+    Tensor t = Tensor::zeros({2});
+    t.set_requires_grad(true);
+    EXPECT_TRUE(t.requires_grad());
+    EXPECT_TRUE(t.is_leaf());
+    t.set_requires_grad(false);
+    EXPECT_FALSE(t.requires_grad());
+}
+
+TEST(AutogradFlags, RecordedResultsAreNonLeavesThatRequireGrad) {
+    const Tensor x = param({2}, {1, 2});
+    for (const Tensor& y : {x + Tensor::zeros({2}), -x, axon::sum(x)}) {
+        EXPECT_FALSE(y.is_leaf());
+        EXPECT_TRUE(y.requires_grad());
+        EXPECT_FALSE(y.has_grad());
+    }
+}
+
+TEST(AutogradFlags, SetRequiresGradOnANonLeafThrows) {
+    const Tensor x = param({2}, {1, 2});
+    Tensor y = x + x;
+    EXPECT_THROW(y.set_requires_grad(false), axon::Error);
+    EXPECT_THROW(y.set_requires_grad(true), axon::Error);
+}
+
+// ---- recording ------------------------------------------------------------
+
+TEST(AutogradRecording, PlainInputsRecordNothing) {
+    const std::size_t before = axon::autograd_live_nodes();
+    const Tensor a = Tensor::ones({2});
+    const Tensor c = axon::sum(-(a + a));
+    EXPECT_TRUE(c.is_leaf());
+    EXPECT_FALSE(c.requires_grad());
+    EXPECT_EQ(axon::autograd_live_nodes(), before);
+}
+
+TEST(AutogradRecording, OneInputThatRequiresGradIsEnough) {
+    const Tensor x = param({2}, {1, 2});
+    const Tensor y = x + Tensor::ones({2});
+    EXPECT_TRUE(y.requires_grad());
+    EXPECT_FALSE(y.is_leaf());
+}
+
+TEST(AutogradRecording, NoGradGuardRecordsNothing) {
+    const Tensor x = param({2}, {1, 2});
+    const std::size_t before = axon::autograd_live_nodes();
+    const NoGradGuard no_grad;
+    for (const Tensor& y : {x + x, -x, axon::sum(x), x + 1.0f}) {
+        EXPECT_TRUE(y.is_leaf());
+        EXPECT_FALSE(y.requires_grad());
+    }
+    EXPECT_EQ(axon::autograd_live_nodes(), before);
+}
+
+// ---- gradients ------------------------------------------------------------
+
+TEST(AutogradBackward, SumGivesOnes) {
+    const Tensor x = param({2, 3}, {1, 2, 3, 4, 5, 6});
+    axon::sum(x).backward();
+    EXPECT_EQ(x.grad().shape(), (Shape{2, 3}));
+    EXPECT_EQ(x.grad().to_vector(), std::vector<float>(6, 1.0f));
+}
+
+TEST(AutogradBackward, AddGivesOnesToBothInputs) {
+    const Tensor a = param({2, 2}, {1, 2, 3, 4});
+    const Tensor b = param({2, 2}, {5, 6, 7, 8});
+    axon::sum(a + b).backward();
+    EXPECT_EQ(a.grad().to_vector(), std::vector<float>(4, 1.0f));
+    EXPECT_EQ(b.grad().to_vector(), std::vector<float>(4, 1.0f));
+    // Add hands the same gradient to both inputs; the stored gradients are still separate.
+    EXPECT_FALSE(a.grad().shares_storage_with(b.grad()));
+}
+
+TEST(AutogradBackward, NegGivesMinusOnes) {
+    const Tensor a = param({3}, {1, 2, 3});
+    axon::sum(-a).backward();
+    EXPECT_EQ(a.grad().to_vector(), (std::vector<float>{-1, -1, -1}));
+}
+
+TEST(AutogradBackward, BroadcastInputGetsColumnSums) {
+    const Tensor a = param({2, 3}, {1, 2, 3, 4, 5, 6});
+    const Tensor b = param({3}, {10, 20, 30});
+    axon::sum(a + b).backward();
+    EXPECT_EQ(a.grad().shape(), (Shape{2, 3}));
+    EXPECT_EQ(a.grad().to_vector(), std::vector<float>(6, 1.0f));
+    // Each element of b was added to both rows.
+    EXPECT_EQ(b.grad().shape(), (Shape{3}));
+    EXPECT_EQ(b.grad().to_vector(), (std::vector<float>{2, 2, 2}));
+}
+
+TEST(AutogradBackward, SizeOneDimensionsAreSummedWithKeepdim) {
+    const Tensor col = param({2, 1}, {1, 2});
+    const Tensor row = param({1, 3}, {10, 20, 30});
+    axon::sum(col + row).backward(); // (2, 3)
+    EXPECT_EQ(col.grad().shape(), (Shape{2, 1}));
+    EXPECT_EQ(col.grad().to_vector(), (std::vector<float>{3, 3}));
+    EXPECT_EQ(row.grad().shape(), (Shape{1, 3}));
+    EXPECT_EQ(row.grad().to_vector(), (std::vector<float>{2, 2, 2}));
+}
+
+TEST(AutogradBackward, RankZeroInputs) {
+    const Tensor x = param({}, {5});
+    x.backward(); // a rank-0 leaf is its own loss
+    EXPECT_EQ(x.grad().shape(), (Shape{}));
+    EXPECT_EQ(x.grad().item(), 1.0f);
+
+    const Tensor s = param({}, {1});
+    const Tensor a = param({2, 3}, {1, 2, 3, 4, 5, 6});
+    axon::sum(a + s).backward(); // s is broadcast to all 6 positions
+    EXPECT_EQ(s.grad().shape(), (Shape{}));
+    EXPECT_EQ(s.grad().item(), 6.0f);
+}
+
+TEST(AutogradBackward, SizeZeroDimension) {
+    const Tensor a = param({0, 3}, {});
+    const Tensor b = param({3}, {1, 2, 3});
+    axon::sum(a + b).backward(); // no elements, so the loss is 0 and nothing depends on b
+    EXPECT_EQ(a.grad().shape(), (Shape{0, 3}));
+    EXPECT_EQ(b.grad().to_vector(), (std::vector<float>{0, 0, 0}));
+}
+
+TEST(AutogradBackward, ScalarOperatorForms) {
+    Tensor x = param({2}, {1, 2});
+    axon::sum(x + 1.0f).backward();
+    EXPECT_EQ(x.grad().to_vector(), (std::vector<float>{1, 1}));
+    x.zero_grad();
+    axon::sum(1.0f + x).backward();
+    EXPECT_EQ(x.grad().to_vector(), (std::vector<float>{1, 1}));
+}
+
+TEST(AutogradBackward, ReusedTensorGetsSummedGradient) {
+    const Tensor x = param({2}, {1, 2});
+    axon::sum(x + x).backward();
+    EXPECT_EQ(x.grad().to_vector(), (std::vector<float>{2, 2}));
+}
+
+TEST(AutogradBackward, DiamondGraph) {
+    // y is used on three paths: loss = sum((y + x) + (-y) + y) with y = x + x, i.e. 3x.
+    const Tensor x = param({2}, {1, 2});
+    const Tensor y = x + x;
+    const Tensor left = y + x;
+    const Tensor right = -y;
+    axon::sum(left + right + y).backward();
+    EXPECT_EQ(x.grad().to_vector(), (std::vector<float>{3, 3}));
+}
+
+TEST(AutogradBackward, OnlyLeavesThatRequireGradStoreGradients) {
+    const Tensor x = param({2}, {1, 2});
+    const Tensor c = Tensor::ones({2});
+    const Tensor y = x + c;
+    axon::sum(y).backward();
+    EXPECT_TRUE(x.has_grad());
+    EXPECT_FALSE(c.has_grad()); // a leaf that does not require grad
+    EXPECT_FALSE(y.has_grad()); // a non-leaf (D16)
+    EXPECT_THROW(static_cast<void>(c.grad()), axon::Error);
+}
+
+TEST(AutogradBackward, RepeatedBackwardAccumulatesUntilZeroGrad) {
+    Tensor x = param({2}, {1, 2});
+    const Tensor loss = axon::sum(x + x);
+    loss.backward();
+    loss.backward(); // the graph is kept, and the gradients add up (D16)
+    EXPECT_EQ(x.grad().to_vector(), (std::vector<float>{4, 4}));
+
+    x.zero_grad();
+    EXPECT_FALSE(x.has_grad());
+    loss.backward();
+    EXPECT_EQ(x.grad().to_vector(), (std::vector<float>{2, 2}));
+}
+
+TEST(AutogradBackward, NeedsExactlyOneElement) {
+    const Tensor x = param({2}, {1, 2});
+    EXPECT_THROW((x + x).backward(), axon::ShapeError);
+    EXPECT_THROW(param({0}, {}).backward(), axon::ShapeError);
+}
+
+TEST(AutogradBackward, NeedsRequiresGrad) {
+    EXPECT_THROW(axon::sum(Tensor::ones({2})).backward(), axon::Error);
+}
+
+// ---- writes (D17) ---------------------------------------------------------
+
+TEST(AutogradSet, ThrowsWhileRecording) {
+    Tensor x = param({2}, {1, 2});
+    EXPECT_THROW(x.set({0}, 5.0f), axon::Error);
+    EXPECT_EQ(x.at({0}), 1.0f);
+}
+
+TEST(AutogradSet, WorksUnderNoGradGuard) {
+    Tensor x = param({2}, {1, 2});
+    {
+        const NoGradGuard no_grad;
+        x.set({0}, 5.0f);
+    }
+    EXPECT_EQ(x.at({0}), 5.0f);
+}
+
+// ---- graph lifetime -------------------------------------------------------
+
+TEST(AutogradMemory, GraphIsFreedWithItsLastTensor) {
+    const std::size_t before = axon::autograd_live_nodes();
+    const Tensor x = param({2}, {1, 2});
+    {
+        const Tensor y = x + x;              // AddNode
+        const Tensor loss = axon::sum(-y);   // NegNode, SumNode
+        EXPECT_EQ(axon::autograd_live_nodes(), before + 3);
+        loss.backward();
+        EXPECT_EQ(axon::autograd_live_nodes(), before + 3); // backward builds no graph (D16)
+    }
+    EXPECT_EQ(axon::autograd_live_nodes(), before);
+    // The leaf and its gradient outlive the graph.
+    EXPECT_EQ(x.grad().to_vector(), (std::vector<float>{-2, -2}));
+}
+
+TEST(AutogradMemory, LongChainBackPropagates) {
+    const std::size_t before = axon::autograd_live_nodes();
+    const Tensor x = param({}, {0});
+    {
+        Tensor y = x;
+        for (int i = 0; i < 1000; ++i) {
+            y = y + x;
+        }
+        y.backward(); // the traversal is iterative, so depth does not matter
+    }
+    EXPECT_EQ(x.grad().item(), 1001.0f);
+    EXPECT_EQ(axon::autograd_live_nodes(), before);
+}

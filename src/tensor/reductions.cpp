@@ -9,6 +9,9 @@
 #include <utility>
 #include <vector>
 
+#include "autograd/engine.hpp"
+#include "autograd/node.hpp"
+
 namespace axon {
 
 namespace {
@@ -133,10 +136,18 @@ float argmax_reducer(const std::vector<float>& data, std::size_t first, std::siz
     return static_cast<float>(argmax_group(data, first, count, step)); // exact below 2^24 (D14)
 }
 
+// Gradient rule for the whole-tensor sum (docs/design/autograd.md): every element adds to the
+// result exactly once, so each one gets the output's gradient.
+struct SumNode final : detail::Node {
+    [[nodiscard]] std::vector<Tensor> backward(const Tensor& grad_output) const override {
+        return {Tensor::full(input_shape(0), grad_output.item())};
+    }
+};
+
 } // namespace
 
 Tensor sum(const Tensor& a) {
-    return reduce_all("sum", a, false, sum_reducer);
+    return detail::record<SumNode>(reduce_all("sum", a, false, sum_reducer), {a});
 }
 
 Tensor mean(const Tensor& a) {
