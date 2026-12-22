@@ -18,6 +18,7 @@ Status: accepted, implemented (Phase 2 complete). This records the decisions beh
 
 Two levels exist because Phase 3 attaches gradients to a tensor (TensorImpl),
 not to raw data (Storage): a view shares data but is a separate graph node.
+Autograd (`grad`, `grad_fn`, `backward`) is described in [autograd.md](autograd.md).
 
 ## Views
 
