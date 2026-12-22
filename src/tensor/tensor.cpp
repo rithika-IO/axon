@@ -1,11 +1,13 @@
 #include "axon/tensor.hpp"
 
+#include "axon/autograd.hpp"
 #include "axon/errors.hpp"
 #include "axon/generator.hpp"
 
 #include <string>
 #include <utility>
 
+#include "autograd/engine.hpp"
 #include "tensor/strided.hpp"
 #include "tensor/tensor_impl.hpp"
 
@@ -148,6 +150,13 @@ float Tensor::at(std::initializer_list<std::size_t> index) const {
 }
 
 void Tensor::set(std::initializer_list<std::size_t> index, float value) {
+    // D17: a node may have saved this tensor's values for its gradient rule, so a write
+    // while recording could make gradients wrong without any error.
+    if (impl_->requires_grad && is_grad_enabled()) {
+        throw Error("set: tensor with shape " + shape_to_string(impl_->shape) +
+                    " requires grad and grad mode is enabled; write under axon::NoGradGuard "
+                    "(D17)");
+    }
     // D11: a stride-0 dimension of size > 1 shows one stored number at several
     // positions, so writing one position would silently change the others.
     for (std::size_t dim = 0; dim < rank(); ++dim) {
@@ -282,6 +291,55 @@ Tensor Tensor::contiguous() const {
 
 Tensor Tensor::clone() const {
     return from_vector(impl_->shape, to_vector());
+}
+
+// ---- Autograd -----------------------------------------------------------
+
+void Tensor::set_requires_grad(bool value) {
+    if (!is_leaf()) {
+        throw Error("set_requires_grad: tensor with shape " + shape_to_string(impl_->shape) +
+                    " was produced by a recorded operation, so it is not a leaf; only leaves "
+                    "can be marked");
+    }
+    impl_->requires_grad = value;
+}
+
+bool Tensor::requires_grad() const noexcept {
+    return impl_->requires_grad;
+}
+
+bool Tensor::is_leaf() const noexcept {
+    return impl_->grad_fn == nullptr;
+}
+
+bool Tensor::has_grad() const noexcept {
+    return impl_->grad.has_value();
+}
+
+Tensor Tensor::grad() const {
+    if (!impl_->grad.has_value()) {
+        throw Error("grad: tensor with shape " + shape_to_string(impl_->shape) +
+                    " has no gradient; only leaves that require grad get one, from backward()");
+    }
+    return *impl_->grad;
+}
+
+void Tensor::zero_grad() noexcept {
+    impl_->grad.reset();
+}
+
+void Tensor::backward() const {
+    if (numel() != 1) {
+        throw ShapeError("backward: needs a loss with exactly one element, but the tensor has "
+                         "shape " +
+                         shape_to_string(impl_->shape));
+    }
+    if (!impl_->requires_grad) {
+        throw Error("backward: tensor with shape " + shape_to_string(impl_->shape) +
+                    " does not require grad; call set_requires_grad(true) on its leaves before "
+                    "computing it");
+    }
+    detail::run_backward(impl_);
 }
 
 } // namespace axon

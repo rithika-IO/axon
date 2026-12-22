@@ -2,6 +2,8 @@
 
 // Grad mode: whether operations record a computation graph. See docs/design/autograd.md.
 
+#include <cstddef>
+
 namespace axon {
 
 /// True while operations record the graph for backward(). Enabled by default, per thread.
@@ -27,5 +29,9 @@ public:
 private:
     bool previous_;
 };
+
+/// Number of graph nodes alive in this process. A diagnostic for tests: once the last tensor
+/// of a graph is destroyed, the count is back to what it was before the graph was built.
+[[nodiscard]] std::size_t autograd_live_nodes() noexcept;
 
 } // namespace axon

@@ -14,6 +14,7 @@ class Generator;
 
 namespace detail {
 struct TensorImpl;
+struct TensorAccess;
 } // namespace detail
 
 /// An n-dimensional array of floats.
@@ -68,7 +69,28 @@ class Tensor {
     /// A contiguous copy with its own storage.
     [[nodiscard]] Tensor clone() const;
 
+    // ---- Autograd (docs/design/autograd.md) -----------------------------
+    /// Marks a leaf as needing gradients (e.g. a parameter). Throws axon::Error on a non-leaf,
+    /// whose requires_grad follows from the inputs of the operation that produced it.
+    void set_requires_grad(bool value);
+    /// True if backward() computes gradients through this tensor.
+    [[nodiscard]] bool requires_grad() const noexcept;
+    /// False if this tensor was produced by a recorded operation (it has a grad_fn).
+    [[nodiscard]] bool is_leaf() const noexcept;
+    /// True if a gradient is stored: only on leaves that require grad, after backward() (D16).
+    [[nodiscard]] bool has_grad() const noexcept;
+    /// The stored gradient, with this tensor's shape. Throws axon::Error if there is none.
+    [[nodiscard]] Tensor grad() const;
+    /// Forgets the stored gradient, so the next backward() starts again from zero.
+    void zero_grad() noexcept;
+    /// Treats this tensor as a loss: adds d(this)/d(leaf) into the gradient of every leaf that
+    /// requires grad and that this tensor depends on (D16). Throws ShapeError unless numel() is
+    /// 1 and axon::Error unless requires_grad().
+    void backward() const;
+
   private:
+    friend struct detail::TensorAccess; // gives the autograd internals access to impl_
+
     explicit Tensor(std::shared_ptr<detail::TensorImpl> impl);
 
     [[nodiscard]] std::size_t storage_index(std::initializer_list<std::size_t> index) const;
