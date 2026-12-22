@@ -14,6 +14,7 @@ FetchContent_MakeAvailable(googletest)
 
 add_executable(axon_tests
         version_test.cpp
+        autograd/grad_mode_test.cpp
         runtime/generator_test.cpp
         tensor/matmul_test.cpp
         tensor/ops_test.cpp
