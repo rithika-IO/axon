@@ -44,6 +44,7 @@ add_library(axon_core
         src/kernels/matmul_naive.cpp
         src/nn/layers.cpp
         src/nn/loss.cpp
+        src/optim/sgd.cpp
         src/runtime/generator.cpp
         src/tensor/matmul.cpp
         src/tensor/ops.cpp
