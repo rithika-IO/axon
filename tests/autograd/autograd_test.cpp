@@ -377,6 +377,74 @@ TEST(AutogradBackward, ReluOfRankZeroAndSizeZeroInputs) {
     EXPECT_EQ(empty.grad().shape(), (Shape{2, 0}));
 }
 
+// ---- matmul ---------------------------------------------------------------
+
+TEST(AutogradBackward, MatmulGivesEachInputAProductWithTheOther) {
+    const Tensor a = param({2, 2}, {1, 2, 3, 4});
+    const Tensor b = param({2, 2}, {5, 6, 7, 8});
+    axon::sum(axon::matmul(a, b)).backward();
+    EXPECT_EQ(a.grad().to_vector(), (std::vector<float>{11, 15, 11, 15})); // row sums of b
+    EXPECT_EQ(b.grad().to_vector(), (std::vector<float>{4, 4, 6, 6}));     // column sums of a
+}
+
+TEST(AutogradBackward, MatmulOfATensorWithItselfSumsBothGradients) {
+    const Tensor x = param({2, 2}, {1, 2, 3, 4});
+    axon::sum(axon::matmul(x, x)).backward();
+    // As the left input {3, 7, 3, 7}, as the right input {4, 4, 6, 6}.
+    EXPECT_EQ(x.grad().to_vector(), (std::vector<float>{7, 11, 9, 13}));
+}
+
+TEST(AutogradBackward, MatmulWithANonContiguousLeaf) {
+    // Transposed before it is marked, so this view is itself the leaf: [[1, 2], [3, 4]].
+    Tensor a = Tensor::from_vector({2, 2}, {1, 3, 2, 4}).transpose(0, 1);
+    a.set_requires_grad(true);
+    ASSERT_FALSE(a.is_contiguous());
+    const Tensor b = param({2, 2}, {5, 6, 7, 8});
+    axon::sum(axon::matmul(a, b)).backward();
+    EXPECT_EQ(a.grad().to_vector(), (std::vector<float>{11, 15, 11, 15}));
+    EXPECT_EQ(b.grad().to_vector(), (std::vector<float>{4, 4, 6, 6}));
+}
+
+TEST(AutogradBackward, MatmulWithOnlyOneInputThatRequiresGrad) {
+    const Tensor plain = Tensor::from_vector({2, 2}, {1, 2, 3, 4});
+    const Tensor right = param({2, 2}, {5, 6, 7, 8});
+    axon::sum(axon::matmul(plain, right)).backward();
+    EXPECT_EQ(right.grad().to_vector(), (std::vector<float>{4, 4, 6, 6}));
+    EXPECT_FALSE(plain.has_grad());
+
+    const Tensor left = param({2, 2}, {1, 2, 3, 4});
+    axon::sum(axon::matmul(left, plain)).backward();
+    EXPECT_EQ(left.grad().to_vector(), (std::vector<float>{3, 7, 3, 7})); // row sums of plain
+    EXPECT_FALSE(plain.has_grad());
+}
+
+TEST(AutogradBackward, MatmulOfEmptyInputs) {
+    // Inner size 0: the product is (2, 3) zeros, and neither input has any elements.
+    const Tensor a = param({2, 0}, {});
+    const Tensor b = param({0, 3}, {});
+    axon::sum(axon::matmul(a, b)).backward();
+    EXPECT_EQ(a.grad().shape(), (Shape{2, 0}));
+    EXPECT_EQ(b.grad().shape(), (Shape{0, 3}));
+
+    // Outer size 0: the product has no elements, so nothing depends on d.
+    const Tensor c = param({0, 3}, {});
+    const Tensor d = param({3, 2}, {1, 2, 3, 4, 5, 6});
+    axon::sum(axon::matmul(c, d)).backward();
+    EXPECT_EQ(c.grad().shape(), (Shape{0, 3}));
+    EXPECT_EQ(d.grad().shape(), (Shape{3, 2}));
+    EXPECT_EQ(d.grad().to_vector(), std::vector<float>(6, 0.0f));
+}
+
+TEST(AutogradRecording, MatmulShapeErrorsStillThrow) {
+    const Tensor x = param({2, 3}, {1, 2, 3, 4, 5, 6});
+    const std::size_t before = axon::autograd_live_nodes();
+    EXPECT_THROW(static_cast<void>(axon::matmul(x, x)), axon::ShapeError); // inner sizes 3 and 2
+    EXPECT_THROW(static_cast<void>(axon::matmul(x, Tensor::ones({3}))), axon::ShapeError); // rank
+    EXPECT_EQ(axon::autograd_live_nodes(), before);
+    // The guard inside matmul also ends when an exception leaves it.
+    EXPECT_TRUE(axon::is_grad_enabled());
+}
+
 // ---- writes (D17) ---------------------------------------------------------
 
 TEST(AutogradSet, ThrowsWhileRecording) {

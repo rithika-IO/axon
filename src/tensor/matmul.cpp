@@ -1,3 +1,4 @@
+#include "axon/autograd.hpp"
 #include "axon/errors.hpp"
 #include "axon/ops.hpp"
 #include "axon/shape.hpp"
@@ -9,12 +10,17 @@
 #include <vector>
 
 #include "autograd/engine.hpp"
+#include "autograd/node.hpp"
 #include "kernels/matmul.hpp"
 
 namespace axon {
 
-Tensor matmul(const Tensor& a, const Tensor& b) {
-    detail::reject_if_recording("matmul", {a, b});
+namespace {
+
+// Checks the shapes and computes the product. Runs in no-grad mode, because contiguous() has
+// no gradient rule and would refuse to run while recording (D18).
+Tensor matmul_values(const Tensor& a, const Tensor& b) {
+    const NoGradGuard no_grad;
     if (a.rank() != 2 || b.rank() != 2) {
         throw ShapeError("matmul: needs two rank-2 tensors, got shapes " +
                          shape_to_string(a.shape()) + " and " + shape_to_string(b.shape()));
@@ -40,6 +46,26 @@ Tensor matmul(const Tensor& a, const Tensor& b) {
     std::vector<float> result(count);
     kernels::matmul_naive(a_contig.data(), b_contig.data(), result.data(), m, k, n);
     return Tensor::from_vector(out_shape, std::move(result));
+}
+
+// Gradient rule (docs/design/autograd.md). With a (m, k), b (k, n) and grad_output (m, n):
+//   a gets grad_output * b^T, which is (m, n) x (n, k) = (m, k);
+//   b gets a^T * grad_output, which is (k, m) x (m, n) = (k, n).
+struct MatmulNode final : detail::Node {
+    [[nodiscard]] std::vector<Tensor> backward(const Tensor& grad_output) const override {
+        return {matmul(grad_output, input(1).transpose(0, 1)),
+                matmul(input(0).transpose(0, 1), grad_output)};
+    }
+};
+
+} // namespace
+
+Tensor matmul(const Tensor& a, const Tensor& b) {
+    // The calculation is a separate function so that its NoGradGuard has ended before record()
+    // runs: arguments are evaluated before the call, and the guard is destroyed when
+    // matmul_values returns. With a guard still active here, record() would see grad mode
+    // disabled and record nothing, so a and b would silently get no gradient.
+    return detail::record<MatmulNode>(matmul_values(a, b), {a, b});
 }
 
 } // namespace axon
