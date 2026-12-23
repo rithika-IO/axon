@@ -20,6 +20,7 @@ add_executable(axon_tests
         autograd/learning_test.cpp
         autograd/no_backward_test.cpp
         nn/layers_test.cpp
+        nn/loss_test.cpp
         runtime/generator_test.cpp
         tensor/matmul_test.cpp
         tensor/ops_test.cpp
