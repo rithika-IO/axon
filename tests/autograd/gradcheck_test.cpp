@@ -141,6 +141,40 @@ TEST(Gradcheck, Relu) {
         [w](const std::vector<Tensor>& xs) { return axon::sum(axon::relu(xs[0]) * w); }, {x}));
 }
 
+TEST(Gradcheck, Matmul) {
+    const std::vector<ShapePair> matmul_shapes = {
+        {{2, 3}, {3, 4}}, {{1, 3}, {3, 1}}, {{3, 1}, {1, 2}}, {{2, 0}, {0, 3}}, {{0, 3}, {3, 2}},
+    };
+    for (const ShapePair& shapes : matmul_shapes) {
+        Generator gen{10};
+        const Tensor a = random_param(shapes.a, gen);
+        const Tensor b = random_param(shapes.b, gen);
+        const Tensor w = Tensor::uniform({shapes.a[0], shapes.b[1]}, -1.0f, 1.0f, gen);
+        EXPECT_TRUE(gradcheck(
+            [w](const std::vector<Tensor>& xs) {
+                return axon::sum(axon::matmul(xs[0], xs[1]) * w);
+            },
+            {a, b}))
+            << label(shapes);
+    }
+}
+
+TEST(Gradcheck, MatmulWithANonContiguousLeaf) {
+    Generator gen{11};
+    Tensor a = Tensor::uniform({3, 2}, -1.0f, 1.0f, gen).transpose(0, 1); // (2, 3)
+    a.set_requires_grad(true);
+    ASSERT_FALSE(a.is_contiguous());
+    const Tensor b = random_param({3, 4}, gen);
+    const Tensor w = Tensor::uniform({2, 4}, -1.0f, 1.0f, gen);
+    EXPECT_TRUE(gradcheck(
+        [w](const std::vector<Tensor>& xs) { return axon::sum(axon::matmul(xs[0], xs[1]) * w); },
+        {a, b}));
+}
+
+TEST(Gradcheck, MatmulOfATensorWithItself) {
+    EXPECT_TRUE(check_unary([](const Tensor& x) { return axon::matmul(x, x); }, {3, 3}, 12));
+}
+
 TEST(Gradcheck, CompositeWithBroadcasting) {
     // Several rules chained, an input used on more than one path, and the operator forms.
     Generator gen{5};
