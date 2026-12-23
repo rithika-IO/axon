@@ -86,6 +86,22 @@ struct NegNode final : detail::Node {
     }
 };
 
+// d relu(a)/da = 1 where a > 0 and 0 where a <= 0 (D19 decides a == 0). This selects a value
+// rather than multiplying by a 0/1 mask, because 0 * inf is NaN. NaN <= 0 is false, so where
+// a is NaN the gradient passes through, just as relu passes the NaN itself through.
+struct ReluNode final : detail::Node {
+    [[nodiscard]] std::vector<Tensor> backward(const Tensor& grad_output) const override {
+        const std::vector<float> x = input(0).to_vector();
+        std::vector<float> grad = grad_output.to_vector();
+        for (std::size_t i = 0; i < grad.size(); ++i) {
+            if (x[i] <= 0.0f) {
+                grad[i] = 0.0f;
+            }
+        }
+        return {Tensor::from_vector(input_shape(0), std::move(grad))};
+    }
+};
+
 } // namespace
 
 // ---- Binary -------------------------------------------------------------
@@ -117,9 +133,8 @@ Tensor neg(const Tensor& a) {
 }
 
 Tensor relu(const Tensor& a) {
-    detail::reject_if_recording("relu", {a});
     // NaN < 0 is false, so NaN passes through unchanged.
-    return unary_op(a, [](float x) { return x < 0.0f ? 0.0f : x; });
+    return detail::record<ReluNode>(unary_op(a, [](float x) { return x < 0.0f ? 0.0f : x; }), {a});
 }
 
 // std:: prefix needed: inside namespace axon, a plain exp or log would find

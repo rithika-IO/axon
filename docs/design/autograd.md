@@ -48,8 +48,9 @@ final output gets a node, and that node's inputs are the original inputs of the 
 helper views never appear in the graph.
 
 Operations with gradient rules so far: `add`, `sub`, `mul`, `neg` (and every operator form,
-including the scalar forms, which forward to them), `sum` and `mean` (both the whole-tensor form
-and the form along a dimension). Every other operation refuses to run while recording (D18).
+including the scalar forms, which forward to them), `relu`, and `sum` and `mean` (both the
+whole-tensor form and the form along a dimension). Every other operation refuses to run while
+recording (D18).
 
 ## Backward
 

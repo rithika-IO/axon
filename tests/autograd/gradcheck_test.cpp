@@ -129,6 +129,18 @@ TEST(Gradcheck, MeanAlongEachDim) {
     }
 }
 
+TEST(Gradcheck, Relu) {
+    // Fixed inputs well away from 0 instead of random ones. relu has a corner at 0: if x - h
+    // and x + h fall on different sides of it, the numeric difference mixes the slopes 0 and 1
+    // and is wrong, even though the analytic gradient is right.
+    Tensor x = Tensor::from_vector({2, 3}, {-2.0f, 0.5f, 1.5f, -0.5f, 3.0f, -1.0f});
+    x.set_requires_grad(true);
+    Generator gen{9};
+    const Tensor w = Tensor::uniform({2, 3}, -1.0f, 1.0f, gen);
+    EXPECT_TRUE(gradcheck(
+        [w](const std::vector<Tensor>& xs) { return axon::sum(axon::relu(xs[0]) * w); }, {x}));
+}
+
 TEST(Gradcheck, CompositeWithBroadcasting) {
     // Several rules chained, an input used on more than one path, and the operator forms.
     Generator gen{5};
