@@ -4,7 +4,9 @@
 #include "axon/shape.hpp"
 #include "axon/tensor.hpp"
 
+#include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -54,6 +56,19 @@ const std::vector<ShapePair> shape_pairs = {
         {a, b});
 }
 
+// An operation with one input. std::function rather than a function pointer, so that a lambda
+// can capture further arguments such as dim.
+using UnaryOp = std::function<Tensor(const Tensor&)>;
+
+::testing::AssertionResult check_unary(const UnaryOp& op, const Shape& shape, std::uint32_t seed) {
+    Generator gen{seed};
+    const Tensor x = random_param(shape, gen);
+    const Shape out_shape = op(x).shape(); // the weights need the output's shape
+    const Tensor w = Tensor::uniform(out_shape, -1.0f, 1.0f, gen);
+    return gradcheck([op, w](const std::vector<Tensor>& xs) { return axon::sum(op(xs[0]) * w); },
+                     {x});
+}
+
 std::string label(const ShapePair& shapes) {
     return axon::shape_to_string(shapes.a) + " with " + axon::shape_to_string(shapes.b);
 }
@@ -86,6 +101,31 @@ TEST(Gradcheck, Neg) {
         EXPECT_TRUE(gradcheck(
             [w](const std::vector<Tensor>& xs) { return axon::sum(axon::neg(xs[0]) * w); }, {x}))
             << axon::shape_to_string(shape);
+    }
+}
+
+TEST(Gradcheck, SumAlongEachDim) {
+    for (const std::size_t dim : {std::size_t{0}, std::size_t{1}, std::size_t{2}}) {
+        for (const bool keepdim : {false, true}) {
+            const auto op = [dim, keepdim](const Tensor& x) { return axon::sum(x, dim, keepdim); };
+            EXPECT_TRUE(check_unary(op, {2, 3, 4}, 6)) << "dim " << dim << ", keepdim " << keepdim;
+        }
+    }
+}
+
+TEST(Gradcheck, Mean) {
+    for (const Shape& shape : {Shape{2, 3, 4}, Shape{3}, Shape{}}) {
+        EXPECT_TRUE(check_unary([](const Tensor& x) { return axon::mean(x); }, shape, 7))
+            << axon::shape_to_string(shape);
+    }
+}
+
+TEST(Gradcheck, MeanAlongEachDim) {
+    for (const std::size_t dim : {std::size_t{0}, std::size_t{1}, std::size_t{2}}) {
+        for (const bool keepdim : {false, true}) {
+            const auto op = [dim, keepdim](const Tensor& x) { return axon::mean(x, dim, keepdim); };
+            EXPECT_TRUE(check_unary(op, {2, 3, 4}, 8)) << "dim " << dim << ", keepdim " << keepdim;
+        }
     }
 }
 
