@@ -9,6 +9,7 @@
 
 #include <initializer_list>
 #include <memory>
+#include <utility>
 
 #include "autograd/node.hpp"
 #include "tensor/tensor_impl.hpp"
@@ -26,10 +27,12 @@ void attach(const Tensor& output, std::shared_ptr<Node> node, std::initializer_l
 /// Returns `output`, recorded as NodeT applied to `inputs` when should_record(inputs).
 /// The node is allocated only when it is needed. Use it as the last step of an operation:
 ///     return detail::record<AddNode>(binary_op(a, b, plus), {a, b});
-template <typename NodeT>
-[[nodiscard]] Tensor record(Tensor output, std::initializer_list<Tensor> inputs) {
+/// Any further arguments go to NodeT's constructor, for rules that need more than the inputs:
+///     return detail::record<SumDimNode>(reduce_dim(...), {a}, dim);
+template <typename NodeT, typename... Args>
+[[nodiscard]] Tensor record(Tensor output, std::initializer_list<Tensor> inputs, Args&&... args) {
     if (should_record(inputs)) {
-        attach(output, std::make_shared<NodeT>(), inputs);
+        attach(output, std::make_shared<NodeT>(std::forward<Args>(args)...), inputs);
     }
     return output;
 }

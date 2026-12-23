@@ -275,6 +275,72 @@ TEST(AutogradBackward, ChainRuleThroughMulAndSub) {
     EXPECT_EQ(y.grad().to_vector(), (std::vector<float>{5, 14}));
 }
 
+// ---- sum along a dimension, and mean --------------------------------------
+
+TEST(AutogradBackward, SumAlongADimSendsEachOutputGradientToItsGroup) {
+    // The weights give each output element a different gradient.
+    Tensor x = param({2, 3}, {1, 2, 3, 4, 5, 6});
+    axon::sum(axon::sum(x, 0) * Tensor::from_vector({3}, {1, 2, 3})).backward();
+    EXPECT_EQ(x.grad().shape(), (Shape{2, 3}));
+    EXPECT_EQ(x.grad().to_vector(), (std::vector<float>{1, 2, 3, 1, 2, 3}));
+
+    x.zero_grad();
+    axon::sum(axon::sum(x, 1) * Tensor::from_vector({2}, {10, 20})).backward();
+    EXPECT_EQ(x.grad().to_vector(), (std::vector<float>{10, 10, 10, 20, 20, 20}));
+
+    x.zero_grad();
+    axon::sum(axon::sum(x, 1, true) * Tensor::from_vector({2, 1}, {10, 20})).backward();
+    EXPECT_EQ(x.grad().shape(), (Shape{2, 3}));
+    EXPECT_EQ(x.grad().to_vector(), (std::vector<float>{10, 10, 10, 20, 20, 20}));
+}
+
+TEST(AutogradBackward, MeanDividesByTheNumberOfElements) {
+    const Tensor x = param({2, 2}, {1, 2, 3, 4});
+    axon::mean(x).backward();
+    EXPECT_EQ(x.grad().shape(), (Shape{2, 2}));
+    EXPECT_EQ(x.grad().to_vector(), std::vector<float>(4, 0.25f));
+
+    const Tensor s = param({}, {5}); // rank 0: the mean of one element is that element
+    axon::mean(s).backward();
+    EXPECT_EQ(s.grad().shape(), (Shape{}));
+    EXPECT_EQ(s.grad().item(), 1.0f);
+}
+
+TEST(AutogradBackward, MeanAlongADimDividesByTheSizeOfThatDim) {
+    Tensor x = param({2, 3}, {1, 2, 3, 4, 5, 6});
+    axon::sum(axon::mean(x, 0) * Tensor::from_vector({3}, {2, 4, 6})).backward(); // groups of 2
+    EXPECT_EQ(x.grad().shape(), (Shape{2, 3}));
+    EXPECT_EQ(x.grad().to_vector(), (std::vector<float>{1, 2, 3, 1, 2, 3}));
+
+    x.zero_grad();
+    axon::sum(axon::mean(x, 1, true) * Tensor::from_vector({2, 1}, {3, 6})).backward(); // of 3
+    EXPECT_EQ(x.grad().to_vector(), (std::vector<float>{1, 1, 1, 2, 2, 2}));
+}
+
+TEST(AutogradBackward, ReductionsOfSizeZeroInputsGiveEmptyGradients) {
+    Tensor x = param({2, 0}, {});
+    const auto expect_empty_grad = [&x](const Tensor& loss) {
+        x.zero_grad();
+        loss.backward();
+        EXPECT_EQ(x.grad().shape(), (Shape{2, 0}));
+    };
+    expect_empty_grad(axon::mean(x));
+    for (const std::size_t dim : {std::size_t{0}, std::size_t{1}}) {
+        for (const bool keepdim : {false, true}) {
+            expect_empty_grad(axon::sum(axon::sum(x, dim, keepdim)));
+            expect_empty_grad(axon::sum(axon::mean(x, dim, keepdim)));
+        }
+    }
+}
+
+TEST(AutogradRecording, ReductionAlongAnInvalidDimStillThrowsIndexError) {
+    const Tensor x = param({2, 3}, {1, 2, 3, 4, 5, 6});
+    const std::size_t before = axon::autograd_live_nodes();
+    EXPECT_THROW(static_cast<void>(axon::sum(x, 2)), axon::IndexError);
+    EXPECT_THROW(static_cast<void>(axon::mean(x, 2)), axon::IndexError);
+    EXPECT_EQ(axon::autograd_live_nodes(), before);
+}
+
 // ---- writes (D17) ---------------------------------------------------------
 
 TEST(AutogradSet, ThrowsWhileRecording) {

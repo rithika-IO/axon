@@ -136,12 +136,57 @@ float argmax_reducer(const std::vector<float>& data, std::size_t first, std::siz
     return static_cast<float>(argmax_group(data, first, count, step)); // exact below 2^24 (D14)
 }
 
-// Gradient rule for the whole-tensor sum (docs/design/autograd.md): every element adds to the
-// result exactly once, so each one gets the output's gradient.
+// ---- Gradient rules (docs/design/autograd.md) ---------------------------
+
+// Whole-tensor sum: every element adds to the result exactly once, so each one gets the
+// output's gradient.
 struct SumNode final : detail::Node {
     [[nodiscard]] std::vector<Tensor> backward(const Tensor& grad_output) const override {
         return {Tensor::full(input_shape(0), grad_output.item())};
     }
+};
+
+// Whole-tensor mean: the sum rule divided by the number of elements. With no elements this
+// divides by 0, but then the gradient has no elements either, so the value is never stored.
+struct MeanNode final : detail::Node {
+    [[nodiscard]] std::vector<Tensor> backward(const Tensor& grad_output) const override {
+        const Shape& shape = input_shape(0);
+        const float count = static_cast<float>(axon::numel(shape));
+        return {Tensor::full(shape, grad_output.item() / count)};
+    }
+};
+
+// The step shared by the rules along a dimension: gives every member of a group the gradient
+// of the output element it was reduced to. Reshaping to the keepdim shape first makes this
+// work whether or not the operation used keepdim. The result is a read-only broadcast view.
+Tensor expand_to_groups(const Tensor& grad_output, const Shape& shape, std::size_t dim) {
+    return grad_output.reshape(reduced_shape(shape, dim, true)).broadcast_to(shape);
+}
+
+// Sum along `dim`: every element adds to one output element exactly once.
+struct SumDimNode final : detail::Node {
+    explicit SumDimNode(std::size_t reduced_dim) : dim{reduced_dim} {}
+
+    [[nodiscard]] std::vector<Tensor> backward(const Tensor& grad_output) const override {
+        return {expand_to_groups(grad_output, input_shape(0), dim)};
+    }
+
+    std::size_t dim;
+};
+
+// Mean along `dim`: the sum rule divided by the group size. As in MeanNode, a size of 0
+// divides by 0 only when the gradient has no elements.
+struct MeanDimNode final : detail::Node {
+    explicit MeanDimNode(std::size_t reduced_dim) : dim{reduced_dim} {}
+
+    [[nodiscard]] std::vector<Tensor> backward(const Tensor& grad_output) const override {
+        const Shape& shape = input_shape(0);
+        const float count = static_cast<float>(shape[dim]);
+        // Divide before expanding: there are fewer elements to divide.
+        return {expand_to_groups(grad_output / count, shape, dim)};
+    }
+
+    std::size_t dim;
 };
 
 } // namespace
@@ -151,8 +196,7 @@ Tensor sum(const Tensor& a) {
 }
 
 Tensor mean(const Tensor& a) {
-    detail::reject_if_recording("mean", {a});
-    return reduce_all("mean", a, false, mean_reducer);
+    return detail::record<MeanNode>(reduce_all("mean", a, false, mean_reducer), {a});
 }
 
 Tensor max(const Tensor& a) {
@@ -161,13 +205,14 @@ Tensor max(const Tensor& a) {
 }
 
 Tensor sum(const Tensor& a, std::size_t dim, bool keepdim) {
-    detail::reject_if_recording("sum", {a}); // only the whole-tensor sum has a gradient rule
-    return reduce_dim("sum", a, dim, keepdim, false, sum_reducer);
+    // An invalid dim throws in reduce_dim, before anything is recorded.
+    return detail::record<SumDimNode>(reduce_dim("sum", a, dim, keepdim, false, sum_reducer), {a},
+                                      dim);
 }
 
 Tensor mean(const Tensor& a, std::size_t dim, bool keepdim) {
-    detail::reject_if_recording("mean", {a});
-    return reduce_dim("mean", a, dim, keepdim, false, mean_reducer);
+    return detail::record<MeanDimNode>(reduce_dim("mean", a, dim, keepdim, false, mean_reducer),
+                                       {a}, dim);
 }
 
 Tensor max(const Tensor& a, std::size_t dim, bool keepdim) {
