@@ -42,6 +42,7 @@ add_library(axon_core
         src/autograd/grad_mode.cpp
         src/autograd/node.cpp
         src/kernels/matmul_naive.cpp
+        src/nn/layers.cpp
         src/runtime/generator.cpp
         src/tensor/matmul.cpp
         src/tensor/ops.cpp
