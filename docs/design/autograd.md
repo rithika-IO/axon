@@ -75,6 +75,29 @@ input's shape: it sums away leading dimensions the input did not have, then sums
 `keepdim`) every dimension where the input has size 1. For example, in `(2, 3) + (3)` the
 `(3)` input receives the column sums of the `(2, 3)` gradient.
 
+## Gradient rules
+
+Below, `G` is the gradient of the operation's output. It always has the output's shape, and each
+rule returns a gradient with the input's shape. These are the less obvious rules an MLP needs:
+
+- **`sum(a)`**: every element adds to the result exactly once, so each one gets `G` (a single
+  number).
+- **`sum(a, dim)`**: each output element is the sum of one group of inputs along `dim`, so every
+  member of that group gets the output element's gradient. `G` is reshaped to the `keepdim`
+  shape (the input's shape with size 1 at `dim`), then broadcast to the input's shape. The
+  reshape makes the rule the same whether or not the operation itself used `keepdim`.
+- **`mean(a)` and `mean(a, dim)`**: the matching sum rule, divided by the number of elements
+  averaged: `numel(a)` for the whole tensor, the size of `dim` along a dimension.
+- **`relu(a)`**: an element gets its output's gradient where `a > 0` and 0 where `a <= 0` (D19).
+  The rule selects one of the two values instead of multiplying by a 0/1 mask, because
+  `0 * inf` is NaN.
+- **`matmul(A, B)`**: `A` gets `G * B^T` and `B` gets `A^T * G`, where `*` is the matrix product
+  and `^T` the transpose. The shapes confirm it. With `A` of shape `(m, k)` and `B` of shape
+  `(k, n)`, the output and therefore `G` are `(m, n)`:
+
+      G * B^T :  (m, n) x (n, k) = (m, k), the shape of A
+      A^T * G :  (k, m) x (m, n) = (k, n), the shape of B
+
 ## Known limits
 
 - There is no version counter. Changing an input under `NoGradGuard` after it was used in a
@@ -84,6 +107,9 @@ input's shape: it sums away leading dimensions the input did not have, then sums
   then destroyed). Graphs thousands of operations deep are fine; extremely deep chains could
   exhaust the stack.
 - One graph must not be used from several threads at once.
+- A node computes a gradient for every input, including inputs that do not require grad (for
+  example the data entering the first layer). The engine discards the unused one. This is
+  wasted work to revisit in Phase 6.
 
 ## Decisions
 
@@ -92,3 +118,4 @@ input's shape: it sums away leading dimensions the input did not have, then sums
 | D16 | Gradients are stored only on leaves. `backward()` runs in no-grad mode, so it builds no graph and higher-order gradients are not supported. Repeated `backward()` calls accumulate into `.grad` until `zero_grad()` | Leaves are the parameters an optimizer updates; storing intermediate gradients would waste memory. Accumulation is what lets gradients from several losses or mini-batches be added. |
 | D17 | `set()` throws `axon::Error` when the tensor requires grad and grad mode is enabled; writes to such tensors must happen under `NoGradGuard` | A write while recording could change a value a node has saved for its backward rule, giving wrong gradients without any error. Optimizer updates run under the guard. |
 | D18 | An operation without a backward rule throws `axon::Error` when grad mode is enabled and any input requires grad | No silent wrong gradients: an unsupported operation fails loudly instead of cutting the graph. It still works under `NoGradGuard` and on tensors that do not require grad. |
+| D19 | The gradient of relu at exactly 0 is 0 | The derivative is undefined there; 0 is a valid subgradient and matches PyTorch. |
