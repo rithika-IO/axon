@@ -45,7 +45,7 @@ operators that forward to them (D6).
   becomes a rank-0 tensor first.
 - Every op returns a new contiguous tensor that shares storage with neither
   input, even when the shapes already match.
-- There are no in-place operations yet.
+- The only in-place writes are `set()` and `copy_from()` (D20 in [training.md](training.md)).
 - Special values follow IEEE 754 (D12).
 
 Reductions (`sum`, `mean`, `max`, `argmax`) combine elements either over the
