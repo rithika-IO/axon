@@ -45,6 +45,12 @@ class Tensor {
     [[nodiscard]] float at(std::initializer_list<std::size_t> index) const;
     /// Throws axon::Error on a broadcast view (D11).
     void set(std::initializer_list<std::size_t> index, float value);
+    /// Overwrites this tensor's elements with those of `source`, in the existing storage, so
+    /// other handles and views see the new values (D20). `source` may share that storage.
+    /// Throws ShapeError unless the shapes are equal (no broadcasting), and axon::Error where
+    /// set() would (D11, D17). Copies values only: no gradient flows from this tensor to
+    /// `source`, and requires_grad does not change.
+    void copy_from(const Tensor& source);
     /// The value of a tensor holding exactly one element.
     [[nodiscard]] float item() const;
     /// Address of the first element. Throws axon::Error unless the tensor is contiguous.
@@ -94,6 +100,11 @@ class Tensor {
     explicit Tensor(std::shared_ptr<detail::TensorImpl> impl);
 
     [[nodiscard]] std::size_t storage_index(std::initializer_list<std::size_t> index) const;
+
+    /// Throws axon::Error, with a message starting with `op`, when writing to this tensor is
+    /// not allowed: it requires grad while grad mode is enabled (D17), or it is a broadcast
+    /// view (D11).
+    void check_writable(const char* op) const;
 
     std::shared_ptr<detail::TensorImpl> impl_;
 };

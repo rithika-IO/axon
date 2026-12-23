@@ -149,11 +149,11 @@ float Tensor::at(std::initializer_list<std::size_t> index) const {
     return impl_->storage->data[storage_index(index)];
 }
 
-void Tensor::set(std::initializer_list<std::size_t> index, float value) {
+void Tensor::check_writable(const char* op) const {
     // D17: a node may have saved this tensor's values for its gradient rule, so a write
     // while recording could make gradients wrong without any error.
     if (impl_->requires_grad && is_grad_enabled()) {
-        throw Error("set: tensor with shape " + shape_to_string(impl_->shape) +
+        throw Error(std::string(op) + ": tensor with shape " + shape_to_string(impl_->shape) +
                     " requires grad and grad mode is enabled; write under axon::NoGradGuard "
                     "(D17)");
     }
@@ -161,13 +161,33 @@ void Tensor::set(std::initializer_list<std::size_t> index, float value) {
     // positions, so writing one position would silently change the others.
     for (std::size_t dim = 0; dim < rank(); ++dim) {
         if (impl_->strides[dim] == 0 && impl_->shape[dim] > 1) {
-            throw Error("set: tensor with shape " + shape_to_string(impl_->shape) +
+            throw Error(std::string(op) + ": tensor with shape " + shape_to_string(impl_->shape) +
                         " and strides " + shape_to_string(impl_->strides) +
                         " is a broadcast view and is read-only; call contiguous() or clone() "
                         "first");
         }
     }
+}
+
+void Tensor::set(std::initializer_list<std::size_t> index, float value) {
+    check_writable("set");
     impl_->storage->data[storage_index(index)] = value;
+}
+
+void Tensor::copy_from(const Tensor& source) {
+    // Every check comes before the first write, so a failed call changes nothing.
+    check_writable("copy_from");
+    if (source.shape() != shape()) {
+        throw ShapeError("copy_from: cannot copy shape " + shape_to_string(source.shape()) +
+                         " into shape " + shape_to_string(shape()));
+    }
+    // Read all of `source` before writing: it may share this storage (e.g. be this tensor's
+    // own transpose), and then a write could replace a value that is still to be read.
+    const std::vector<float> values = source.to_vector();
+    std::vector<float>& data = impl_->storage->data;
+    std::size_t next = 0;
+    detail::for_each_position(impl_->shape, impl_->strides, impl_->offset,
+                              [&](std::size_t position) { data[position] = values[next++]; });
 }
 
 float Tensor::item() const {
