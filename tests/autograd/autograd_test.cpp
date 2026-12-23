@@ -5,6 +5,7 @@
 #include "axon/tensor.hpp"
 
 #include <cstddef>
+#include <limits>
 #include <utility>
 #include <vector>
 
@@ -339,6 +340,41 @@ TEST(AutogradRecording, ReductionAlongAnInvalidDimStillThrowsIndexError) {
     EXPECT_THROW(static_cast<void>(axon::sum(x, 2)), axon::IndexError);
     EXPECT_THROW(static_cast<void>(axon::mean(x, 2)), axon::IndexError);
     EXPECT_EQ(axon::autograd_live_nodes(), before);
+}
+
+// ---- relu -----------------------------------------------------------------
+
+TEST(AutogradBackward, ReluPassesTheGradientOnlyWhereTheInputIsPositive) {
+    const Tensor x = param({2, 3}, {-2, 0, 3, 4, -5, 0});
+    const Tensor w = Tensor::from_vector({2, 3}, {10, 20, 30, 40, 50, 60});
+    axon::sum(axon::relu(x) * w).backward();
+    EXPECT_EQ(x.grad().shape(), (Shape{2, 3}));
+    EXPECT_EQ(x.grad().to_vector(), (std::vector<float>{0, 0, 30, 40, 0, 0})); // 0 at x == 0 (D19)
+}
+
+TEST(AutogradBackward, ReluBlocksAnInfiniteGradient) {
+    // A 0/1 mask would compute 0 * inf = NaN for the first two elements.
+    const float inf = std::numeric_limits<float>::infinity();
+    const Tensor x = param({3}, {-1, 0, 1});
+    axon::sum(axon::relu(x) * Tensor::full({3}, inf)).backward();
+    EXPECT_EQ(x.grad().to_vector(), (std::vector<float>{0, 0, inf}));
+}
+
+TEST(AutogradBackward, ReluPassesTheGradientWhereTheInputIsNaN) {
+    const Tensor x = param({2}, {std::numeric_limits<float>::quiet_NaN(), -1});
+    axon::sum(axon::relu(x) * 3.0f).backward();
+    EXPECT_EQ(x.grad().to_vector(), (std::vector<float>{3, 0}));
+}
+
+TEST(AutogradBackward, ReluOfRankZeroAndSizeZeroInputs) {
+    const Tensor s = param({}, {2});
+    axon::relu(s).backward();
+    EXPECT_EQ(s.grad().shape(), (Shape{}));
+    EXPECT_EQ(s.grad().item(), 1.0f);
+
+    const Tensor empty = param({2, 0}, {});
+    axon::sum(axon::relu(empty)).backward();
+    EXPECT_EQ(empty.grad().shape(), (Shape{2, 0}));
 }
 
 // ---- writes (D17) ---------------------------------------------------------

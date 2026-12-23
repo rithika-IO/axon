@@ -29,7 +29,6 @@ std::vector<Case> cases() {
          [](const Tensor& x) { return axon::div(Tensor::ones({3}), x); }},
         {"x / 2.0f", "div", [](const Tensor& x) { return x / 2.0f; }},
         {"2.0f / x", "div", [](const Tensor& x) { return 2.0f / x; }},
-        {"relu", "relu", [](const Tensor& x) { return axon::relu(x); }},
         {"exp", "exp", [](const Tensor& x) { return axon::exp(x); }},
         {"log", "log", [](const Tensor& x) { return axon::log(x); }},
         {"matmul (left)", "matmul",
