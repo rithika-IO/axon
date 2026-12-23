@@ -17,6 +17,7 @@ add_executable(axon_tests
         autograd/autograd_test.cpp
         autograd/gradcheck_test.cpp
         autograd/grad_mode_test.cpp
+        autograd/learning_test.cpp
         autograd/no_backward_test.cpp
         runtime/generator_test.cpp
         tensor/matmul_test.cpp
