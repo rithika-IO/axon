@@ -1,7 +1,7 @@
 # Autograd design
 
-Status: accepted (Phase 3). This records how axon computes gradients with reverse-mode
-automatic differentiation. Decisions continue the numbering of
+Status: accepted, implemented (Phase 3 complete). This records how axon computes gradients with
+reverse-mode automatic differentiation. Decisions continue the numbering of
 [tensor-core.md](tensor-core.md); the ownership model is argued in
 [ADR-001](adr-001-graph-ownership.md).
 

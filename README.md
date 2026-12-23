@@ -11,14 +11,15 @@ A deep learning engine written from scratch in C++, covering both halves of the 
 The engine uses only the C++20 standard library. The first target is training a multilayer
 perceptron on MNIST to about 97% test accuracy.
 
-> **Status:** Phase 2 (tensor library) is complete. Next milestone: training an MLP on MNIST.
+> **Status:** Phases 2 and 3 (tensor library and autograd) are complete. Next milestone: training
+> an MLP on MNIST.
 
 ## Progress
 
 | Area                | Status  | What it covers                                                   |
 | ------------------- | ------- | ---------------------------------------------------------------- |
 | Tensor core         | Done    | Views, broadcasting, elementwise ops, reductions, matmul         |
-| Autograd            | Planned | Gradients for every operation, verified by numerical checks      |
+| Autograd            | Done    | Reverse-mode gradients for the operations an MLP uses, verified by numerical checks |
 | Training on MNIST   | Planned | Linear, ReLU, Sequential, cross-entropy and SGD; an MLP to ~97%  |
 | CLI and model files | Planned | `axon train`, `axon eval`, `axon predict`; versioned model files |
 | Performance         | Planned | Benchmarked matmul, measured with `axon bench`                   |
@@ -32,6 +33,7 @@ Planned after v1.0:
 - Multithreading
 - int8 quantization
 - Convolution layers
+- Gradients for div, exp, log, max and the view operations
 
 ## Building
 
