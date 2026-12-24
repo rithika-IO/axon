@@ -44,6 +44,7 @@ add_library(axon_core
         src/data/batch.cpp
         src/data/mnist.cpp
         src/data/shuffle.cpp
+        src/io/model_file.cpp
         src/kernels/matmul_naive.cpp
         src/nn/layers.cpp
         src/nn/loss.cpp
@@ -68,9 +69,14 @@ target_compile_definitions(axon_core PRIVATE AXON_VERSION_STRING="${PROJECT_VERS
 target_link_libraries(axon_core PRIVATE axon_warnings)
 
 # ---- Executable: the axon CLI -------------------------------------------
+# Everything except main() is a library, so that the tests can call it.
+add_library(axon_cli_core STATIC apps/cli/cli.cpp)
+target_include_directories(axon_cli_core PUBLIC ${PROJECT_SOURCE_DIR}/apps/cli)
+target_link_libraries(axon_cli_core PUBLIC axon::core PRIVATE axon_warnings)
+
 add_executable(axon_cli apps/cli/main.cpp)
 set_target_properties(axon_cli PROPERTIES OUTPUT_NAME axon)
-target_link_libraries(axon_cli PRIVATE axon::core axon_warnings)
+target_link_libraries(axon_cli PRIVATE axon_cli_core axon_warnings)
 
 # ---- Examples -----------------------------------------------------------
 if(AXON_BUILD_EXAMPLES)
