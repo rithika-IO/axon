@@ -19,9 +19,11 @@ add_executable(axon_tests
         autograd/grad_mode_test.cpp
         autograd/learning_test.cpp
         autograd/no_backward_test.cpp
+        cli/cli_test.cpp
         data/batch_test.cpp
         data/mnist_test.cpp
         data/shuffle_test.cpp
+        io/model_file_test.cpp
         nn/layers_test.cpp
         nn/loss_test.cpp
         nn/training_test.cpp
@@ -37,7 +39,8 @@ add_executable(axon_tests
         training/training_test.cpp)
 # Lets tests include shared helpers, e.g. "support/gradcheck.hpp".
 target_include_directories(axon_tests PRIVATE ${PROJECT_SOURCE_DIR}/tests)
-target_link_libraries(axon_tests PRIVATE axon::core axon_warnings GTest::gtest_main)
+# axon_cli_core brings axon::core with it.
+target_link_libraries(axon_tests PRIVATE axon_cli_core axon_warnings GTest::gtest_main)
 
 # Where tests may create files. The build directory is private to the user, unlike /tmp.
 target_compile_definitions(axon_tests PRIVATE AXON_TEST_TEMP_DIR="${CMAKE_CURRENT_BINARY_DIR}")
