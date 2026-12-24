@@ -38,5 +38,8 @@ add_executable(axon_tests
 target_include_directories(axon_tests PRIVATE ${PROJECT_SOURCE_DIR}/tests)
 target_link_libraries(axon_tests PRIVATE axon::core axon_warnings GTest::gtest_main)
 
+# Where tests may create files. The build directory is private to the user, unlike /tmp.
+target_compile_definitions(axon_tests PRIVATE AXON_TEST_TEMP_DIR="${CMAKE_CURRENT_BINARY_DIR}")
+
 include(GoogleTest)
 gtest_discover_tests(axon_tests)
