@@ -18,6 +18,7 @@ using axon::NoGradGuard;
 using axon::Shape;
 using axon::Tensor;
 using axon::nn::Linear;
+using axon::nn::Mlp;
 using axon::nn::Module;
 using axon::nn::ReLU;
 using axon::nn::Sequential;
@@ -203,4 +204,44 @@ TEST(Sequential, WrongInputSizeThrowsShapeError) {
     Sequential net;
     net.add<Linear>(2, 3, gen).add<ReLU>();
     EXPECT_THROW(static_cast<void>(net.forward(Tensor::zeros({4, 5}))), axon::ShapeError);
+}
+
+// ---- Mlp ------------------------------------------------------------------
+
+TEST(Mlp, MatchesTheEquivalentSequential) {
+    Generator gen_a{5};
+    Generator gen_b{5};
+    const Mlp mlp{{3, 4, 5, 2}, gen_a};
+    Sequential net;
+    net.add<Linear>(3, 4, gen_b).add<ReLU>().add<Linear>(4, 5, gen_b).add<ReLU>();
+    net.add<Linear>(5, 2, gen_b);
+    const Tensor x = Tensor::from_vector({2, 3}, {1, -2, 3, -4, 5, -6});
+    EXPECT_EQ(mlp.forward(x).to_vector(), net.forward(x).to_vector());
+}
+
+TEST(Mlp, HasNoReluAfterTheLastLayer) {
+    Generator gen{1};
+    const Mlp mlp{{1, 1}, gen};
+    const NoGradGuard no_grad;
+    mlp.parameters()[0].copy_from(Tensor::full({1, 1}, -1.0f));
+    EXPECT_EQ(mlp.forward(Tensor::ones({1, 1})).item(), -1.0f); // relu would give 0
+}
+
+TEST(Mlp, ParametersAreWeightAndBiasOfEachLayerInOrder) {
+    Generator gen{1};
+    const Mlp mlp{{3, 4, 2}, gen};
+    std::vector<Shape> shapes;
+    for (const Tensor& p : mlp.parameters()) {
+        shapes.push_back(p.shape());
+        EXPECT_TRUE(p.requires_grad());
+    }
+    EXPECT_EQ(shapes, (std::vector<Shape>{{3, 4}, {4}, {4, 2}, {2}}));
+    EXPECT_EQ(mlp.sizes(), (std::vector<std::size_t>{3, 4, 2}));
+}
+
+TEST(Mlp, InvalidSizesThrowShapeError) {
+    Generator gen{1};
+    EXPECT_THROW((Mlp{std::vector<std::size_t>{}, gen}), axon::ShapeError);
+    EXPECT_THROW((Mlp{std::vector<std::size_t>{3}, gen}), axon::ShapeError);
+    EXPECT_THROW((Mlp{std::vector<std::size_t>{3, 0, 2}, gen}), axon::ShapeError);
 }
