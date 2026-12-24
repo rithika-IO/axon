@@ -33,7 +33,8 @@ add_executable(axon_tests
         tensor/reduction_test.cpp
         tensor/shape_test.cpp
         tensor/tensor_test.cpp
-        tensor/view_test.cpp)
+        tensor/view_test.cpp
+        training/training_test.cpp)
 # Lets tests include shared helpers, e.g. "support/gradcheck.hpp".
 target_include_directories(axon_tests PRIVATE ${PROJECT_SOURCE_DIR}/tests)
 target_link_libraries(axon_tests PRIVATE axon::core axon_warnings GTest::gtest_main)
