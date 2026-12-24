@@ -40,7 +40,9 @@ Bytes idx(std::uint32_t magic, const std::vector<std::uint32_t>& sizes, const By
     return bytes;
 }
 
-// Every test gets its own folder, because ctest may run tests at the same time.
+// Every test gets its own folder, because ctest may run tests at the same time. The folder is
+// inside the build directory (set in tests/CMakeLists.txt), not in the shared /tmp, where other
+// users of the machine could create files too.
 class LoadMnist : public ::testing::Test {
 protected:
     LoadMnist() {
