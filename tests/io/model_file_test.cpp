@@ -74,7 +74,7 @@ protected:
     static Bytes with_u32(std::size_t offset, std::uint32_t value) {
         Bytes bytes = known_file;
         for (std::size_t i = 0; i < 4; ++i) {
-            bytes[offset + i] = static_cast<std::uint8_t>((value >> (8 * i)) & 0xFF);
+            bytes.at(offset + i) = static_cast<std::uint8_t>((value >> (8 * i)) & 0xFF);
         }
         return bytes;
     }
