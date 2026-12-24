@@ -3,6 +3,7 @@
 Status: accepted (Phase 4). This records how axon builds and trains networks: layers, the
 classification loss and the optimizer. Decisions continue the numbering of
 [autograd.md](autograd.md) and [tensor-core.md](tensor-core.md).
+Fetching, loading and batching the training data is described in [data.md](data.md).
 
 ## Layers
 

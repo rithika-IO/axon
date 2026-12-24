@@ -35,9 +35,11 @@ All three must pass before a task is reported as done.
 - src/runtime/   Generator (seeded random numbers)
 - src/nn/        layers (Module, Linear, ReLU, Sequential) and the classification loss
 - src/optim/     optimizers (Sgd)
+- src/data/      MNIST loader, index shuffling and batches
 - tests/         GoogleTest, one file per area, mirroring src/ (tests/tensor/, tests/runtime/,
-                 tests/nn/, tests/optim/)
+                 tests/nn/, tests/optim/, tests/data/)
 - apps/cli/      the `axon` executable
+- scripts/       helper scripts (fetch_mnist.sh downloads the dataset into data/mnist/)
 - docs/design/   design records; tensor-core.md lists the numbered decisions (D1, D2, ...)
 
 ## CMake
