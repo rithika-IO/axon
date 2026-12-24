@@ -91,6 +91,22 @@ tensor([[2.9439, 1.00497],
         [6.28739, 2.56298]], shape=(2, 2))
 ```
 
+## Data
+
+Download MNIST (about 12 MB) into `data/mnist/`. The script verifies the SHA-256 of every file:
+
+```bash
+scripts/fetch_mnist.sh
+```
+
+Then print a summary of the test set and draw its first images as text:
+
+```bash
+./build/debug/axon_example_mnist_preview
+```
+
+The file format and the loader are described in [docs/design/data.md](docs/design/data.md).
+
 ## License
 
 MIT. See [LICENSE](LICENSE).

@@ -75,6 +75,9 @@ target_link_libraries(axon_cli PRIVATE axon::core axon_warnings)
 if(AXON_BUILD_EXAMPLES)
     add_executable(axon_example_tensor_basics examples/tensor_basics.cpp)
     target_link_libraries(axon_example_tensor_basics PRIVATE axon::core axon_warnings)
+
+    add_executable(axon_example_mnist_preview examples/mnist_preview.cpp)
+    target_link_libraries(axon_example_mnist_preview PRIVATE axon::core axon_warnings)
 endif()
 
 # ---- Tests --------------------------------------------------------------
