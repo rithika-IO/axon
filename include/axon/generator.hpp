@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <random>
 
@@ -26,6 +27,10 @@ public:
 
     /// A value from a normal distribution. Throws axon::Error unless stddev >= 0.
     [[nodiscard]] float normal(float mean, float stddev);
+
+    /// A whole number from 0 to n - 1, all equally likely (D26).
+    /// Throws axon::Error when n is 0 or above 2^32.
+    [[nodiscard]] std::size_t below(std::size_t n);
 
 private:
     [[nodiscard]] double uniform01();
