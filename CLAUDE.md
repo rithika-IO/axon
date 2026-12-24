@@ -33,13 +33,15 @@ All three must pass before a task is reported as done.
 - src/           implementation; src/ is a PRIVATE include dir, e.g. "tensor/tensor_impl.hpp"
 - src/tensor/    shape utilities, Tensor, TensorImpl and Storage (private)
 - src/runtime/   Generator (seeded random numbers)
-- src/nn/        layers (Module, Linear, ReLU, Sequential) and the classification loss
+- src/nn/        layers (Module, Linear, ReLU, Sequential, Mlp) and the classification loss
 - src/optim/     optimizers (Sgd)
 - src/data/      MNIST loader, index shuffling and batches
 - src/training/  training loop and accuracy
+- src/io/        model files (save_model, load_model)
 - tests/         GoogleTest, one file per area, mirroring src/ (tests/tensor/, tests/runtime/,
-                 tests/nn/, tests/optim/, tests/data/, tests/training/)
-- apps/cli/      the `axon` executable
+                 tests/nn/, tests/optim/, tests/data/, tests/training/,
+                 tests/io/, tests/cli/)
+- apps/cli/      the `axon` executable; all but main.cpp is the library axon_cli_core
 - scripts/       helper scripts (fetch_mnist.sh downloads the dataset into data/mnist/)
 - docs/design/   design records; tensor-core.md lists the numbered decisions (D1, D2, ...)
 
