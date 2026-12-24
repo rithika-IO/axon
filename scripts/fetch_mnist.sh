@@ -47,7 +47,7 @@ download_verified() {
             continue
         fi
         actual="$(sha256_of "$target")"
-        if [ "$actual" = "$expected" ]; then
+        if [[ "$actual" == "$expected" ]]; then
             return 0
         fi
         echo "warning: wrong checksum: expected $expected, got $actual" >&2
@@ -75,7 +75,7 @@ trap 'exit 143' TERM
 for entry in "${files[@]}"; do
     name="${entry%% *}"
     checksum="${entry##* }"
-    if [ -f "$target_dir/$name" ]; then
+    if [[ -f "$target_dir/$name" ]]; then
         echo "already there: $name"
         continue
     fi
