@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace axon::nn {
@@ -74,6 +75,33 @@ std::vector<Tensor> Sequential::parameters() const {
         all.insert(all.end(), own.begin(), own.end());
     }
     return all;
+}
+
+// ---- Mlp ----------------------------------------------------------------
+
+Mlp::Mlp(std::vector<std::size_t> sizes, Generator& gen) : sizes_{std::move(sizes)} {
+    if (sizes_.size() < 2) {
+        throw ShapeError("Mlp: needs at least 2 sizes, inputs and outputs, got " +
+                         std::to_string(sizes_.size()));
+    }
+    for (std::size_t i = 1; i < sizes_.size(); ++i) {
+        if (i > 1) {
+            layers_.add<ReLU>();
+        }
+        layers_.add<Linear>(sizes_[i - 1], sizes_[i], gen);
+    }
+}
+
+Tensor Mlp::forward(const Tensor& x) const {
+    return layers_.forward(x);
+}
+
+std::vector<Tensor> Mlp::parameters() const {
+    return layers_.parameters();
+}
+
+const std::vector<std::size_t>& Mlp::sizes() const noexcept {
+    return sizes_;
 }
 
 } // namespace axon::nn

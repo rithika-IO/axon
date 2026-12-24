@@ -82,6 +82,26 @@ private:
     std::vector<std::unique_ptr<Module>> modules_;
 };
 
+/// A multilayer perceptron: Linear layers with ReLU between them and none after the last. Unlike
+/// a Sequential it knows its layer sizes, so a model file can describe it (D32).
+class Mlp final : public Module {
+public:
+    /// `sizes` go from the inputs to the outputs: {784, 128, 10} has one hidden layer of 128
+    /// units. Throws ShapeError for fewer than 2 sizes or a size of 0.
+    Mlp(std::vector<std::size_t> sizes, Generator& gen);
+
+    /// `x` has shape (N, first size) and the result (N, last size). Throws ShapeError otherwise.
+    [[nodiscard]] Tensor forward(const Tensor& x) const override;
+    /// The weight and the bias of every Linear layer, in order.
+    [[nodiscard]] std::vector<Tensor> parameters() const override;
+    /// The layer sizes, as given to the constructor.
+    [[nodiscard]] const std::vector<std::size_t>& sizes() const noexcept;
+
+private:
+    std::vector<std::size_t> sizes_;
+    Sequential layers_;
+};
+
 } // namespace nn
 
 } // namespace axon
