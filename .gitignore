@@ -18,7 +18,8 @@ CMakeUserPresets.json
 # ---- Data and models -----------------------------------------------------
 # MNIST is downloaded by scripts/fetch_mnist.sh and verified by checksum.
 # Trained models are produced by the engine. Neither belongs in Git.
-data/
+# The leading slash matters: without it, src/data/ and tests/data/ would be ignored too.
+/data/
 *.axon
 
 # ---- Benchmark and training output -------------------------------------
