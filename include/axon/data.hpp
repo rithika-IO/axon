@@ -3,10 +3,12 @@
 // Loading and batching training data. See docs/design/data.md.
 
 #include "axon/generator.hpp"
+#include "axon/tensor.hpp"
 
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <span>
 #include <vector>
 
 namespace axon::data {
@@ -31,5 +33,16 @@ struct ImageDataset {
 /// kind, when a label is above 9, or when the two files have different counts.
 [[nodiscard]] ImageDataset load_mnist(const std::filesystem::path& images,
                                       const std::filesystem::path& labels);
+
+/// Some images of a dataset, ready for training.
+struct Batch {
+    Tensor images;                   // (number of images, rows * cols), values in [0, 1]
+    std::vector<std::size_t> labels; // one per image, as softmax_cross_entropy expects them
+};
+
+/// Copies the images at `indices`, in that order, and scales their pixels by 1/255 (D25). An
+/// index may appear more than once. Throws ShapeError when `indices` is empty or the number of
+/// pixels does not match the image size, and IndexError when an index is out of range.
+[[nodiscard]] Batch make_batch(const ImageDataset& dataset, std::span<const std::size_t> indices);
 
 } // namespace axon::data

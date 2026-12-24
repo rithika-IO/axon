@@ -19,6 +19,7 @@ add_executable(axon_tests
         autograd/grad_mode_test.cpp
         autograd/learning_test.cpp
         autograd/no_backward_test.cpp
+        data/batch_test.cpp
         data/mnist_test.cpp
         data/shuffle_test.cpp
         nn/layers_test.cpp
