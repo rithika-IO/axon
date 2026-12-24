@@ -41,6 +41,7 @@ add_library(axon_core
         src/autograd/engine.cpp
         src/autograd/grad_mode.cpp
         src/autograd/node.cpp
+        src/data/batch.cpp
         src/data/mnist.cpp
         src/data/shuffle.cpp
         src/kernels/matmul_naive.cpp
