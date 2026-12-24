@@ -11,8 +11,8 @@ A deep learning engine written from scratch in C++, covering both halves of the 
 The engine uses only the C++20 standard library. The first target is training a multilayer
 perceptron on MNIST to about 97% test accuracy.
 
-> **Status:** Phases 2 to 4 (tensor library, autograd and training on MNIST) are complete. Next
-> milestone: the CLI and the model file.
+> **Status:** Phases 2 to 5 (tensor library, autograd, training on MNIST, and the CLI with model
+> files) are complete. Next milestone: performance.
 
 ## Progress
 
@@ -21,7 +21,7 @@ perceptron on MNIST to about 97% test accuracy.
 | Tensor core         | Done    | Views, broadcasting, elementwise ops, reductions, matmul         |
 | Autograd            | Done    | Reverse-mode gradients for the operations an MLP uses, verified by numerical checks |
 | Training on MNIST   | Done    | Linear, ReLU, Sequential, cross-entropy and SGD; an MLP to ~97%  |
-| CLI and model files | Planned | `axon train`, `axon eval`, `axon predict`; versioned model files |
+| CLI and model files | Done    | `axon train`, `axon eval`, `axon predict`; versioned model files |
 | Performance         | Planned | Benchmarked matmul, measured with `axon bench`                   |
 
 ## Roadmap
@@ -141,6 +141,83 @@ slightly different numbers.
 The 5,000 validation images are held out of training so that settings can be compared without
 looking at the test set, which is evaluated only once, after the last epoch. The training loop is
 described in [docs/design/training.md](docs/design/training.md).
+
+## Command line
+
+The `axon` tool trains a network, saves it and uses it again. With the data and the `release` build
+from above, train a network and save it:
+
+```bash
+./build/release/axon train --out build/model.axon
+```
+
+```text
+55000 training and 5000 validation images
+network: 784 - 128 - 10
+
+epoch  mean loss  validation accuracy  seconds
+    1     0.2550               95.76%     13.6
+    2     0.1099               96.44%     13.6
+    3     0.0757               96.90%     13.4
+    4     0.0576               97.20%     13.5
+    5     0.0460               97.12%     13.1
+
+saved build/model.axon
+```
+
+Measure its accuracy on the test images:
+
+```bash
+./build/release/axon eval --model build/model.axon
+```
+
+```text
+test accuracy: 97.51% of 10000 images
+```
+
+Draw one test image and predict its digit:
+
+```bash
+./build/release/axon predict --model build/model.axon --index 8
+```
+
+```text
+                                    ......  ++--..
+                              ::++%%@@@@@@%%@@@@@@
+                        ..++@@@@@@@@@@@@@@@@@@@@@@
+                        ::@@@@@@@@@@@@@@%%********
+                  ++::  ::@@%%@@**==::
+                %%@@--    ..  ..
+              **@@++
+            ++@@@@
+          --@@%%..
+          ++@@**
+          @@@@@@==..
+          @@@@@@@@@@++--==--....--..
+          ++@@@@@@@@@@@@@@@@@@@@@@@@**
+            ::%%%%@@@@@@@@@@@@@@@@@@@@==
+                  ::::##@@@@@@@@@@@@@@**
+                      ==@@@@++..**@@@@**
+                      ..@@@@@@##@@@@@@++
+                        **@@@@@@@@@@**
+                          ##@@@@%%++
+                            --++
+
+
+
+
+
+prediction: 5
+true label: 5
+
+digit  probability
+    5       0.6233
+    6       0.2332
+    2       0.0706
+```
+
+`axon --help` lists every option with its default. The file format, its checks and the exit codes
+are described in [docs/design/model-file.md](docs/design/model-file.md).
 
 ## License
 
