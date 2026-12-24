@@ -13,9 +13,22 @@
 
 namespace axon::data {
 
-/// The numbers 0 to n - 1 in a random order, every order being equally likely (D26). The same
+/// Puts `indices` into a random order, in place, every order being equally likely (D26). The same
 /// generator state gives the same order on every platform.
+void shuffle(std::span<std::size_t> indices, Generator& gen);
+
+/// The numbers 0 to n - 1 in a random order, as shuffle() produces it.
 [[nodiscard]] std::vector<std::size_t> shuffled_indices(std::size_t n, Generator& gen);
+
+/// Indices of a dataset in two groups that have no index in common.
+struct Split {
+    std::vector<std::size_t> training;
+    std::vector<std::size_t> validation;
+};
+
+/// Shuffles the numbers 0 to n - 1 and holds out the last `held_out` of them for validation (D28).
+/// Throws axon::Error unless 0 < held_out < n, so neither group is empty.
+[[nodiscard]] Split split_indices(std::size_t n, std::size_t held_out, Generator& gen);
 
 /// Grayscale images of one size, each with a label. Everything stays as bytes (D25).
 struct ImageDataset {

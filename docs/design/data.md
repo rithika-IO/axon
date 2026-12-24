@@ -49,9 +49,11 @@ After reading, it checks that both files have the same count and that every labe
 
 ## Batches
 
-An epoch is one pass over the training images in a new random order:
+`split_indices(n, held_out, generator)` first divides the images at random into a training and a
+validation group (D28 in [training.md](training.md)). An epoch is then one pass over the training
+images in a new random order:
 
-1. `shuffled_indices(n, generator)` returns the numbers 0 to n - 1 in random order (D26).
+1. `shuffle(indices, generator)` puts the training indices into a new random order (D26).
 2. Each step takes the next few indices, and `make_batch(dataset, indices)` copies those images
    into a float tensor of shape `(batch, rows * cols)`, with their labels in the same order.
 
