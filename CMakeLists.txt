@@ -54,7 +54,8 @@ add_library(axon_core
         src/tensor/print.cpp
         src/tensor/reductions.cpp
         src/tensor/shape.cpp
-        src/tensor/tensor.cpp)
+        src/tensor/tensor.cpp
+        src/training/training.cpp)
 add_library(axon::core ALIAS axon_core)
 
 target_include_directories(axon_core
