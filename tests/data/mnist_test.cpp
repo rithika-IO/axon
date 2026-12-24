@@ -46,7 +46,7 @@ protected:
     LoadMnist() {
         std::random_device random;
         do {
-            folder_ = std::filesystem::temp_directory_path() /
+            folder_ = std::filesystem::path{AXON_TEST_TEMP_DIR} /
                       ("axon_mnist_test_" + std::to_string(random()));
         } while (!std::filesystem::create_directory(folder_)); // false if it already exists
         images_ = folder_ / "images";
