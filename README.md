@@ -11,8 +11,8 @@ A deep learning engine written from scratch in C++, covering both halves of the 
 The engine uses only the C++20 standard library. The first target is training a multilayer
 perceptron on MNIST to about 97% test accuracy.
 
-> **Status:** Phases 2 and 3 (tensor library and autograd) are complete. Next milestone: training
-> an MLP on MNIST.
+> **Status:** Phases 2 to 4 (tensor library, autograd and training on MNIST) are complete. Next
+> milestone: the CLI and the model file.
 
 ## Progress
 
@@ -20,7 +20,7 @@ perceptron on MNIST to about 97% test accuracy.
 | ------------------- | ------- | ---------------------------------------------------------------- |
 | Tensor core         | Done    | Views, broadcasting, elementwise ops, reductions, matmul         |
 | Autograd            | Done    | Reverse-mode gradients for the operations an MLP uses, verified by numerical checks |
-| Training on MNIST   | Planned | Linear, ReLU, Sequential, cross-entropy and SGD; an MLP to ~97%  |
+| Training on MNIST   | Done    | Linear, ReLU, Sequential, cross-entropy and SGD; an MLP to ~97%  |
 | CLI and model files | Planned | `axon train`, `axon eval`, `axon predict`; versioned model files |
 | Performance         | Planned | Benchmarked matmul, measured with `axon bench`                   |
 
@@ -106,6 +106,41 @@ Then print a summary of the test set and draw its first images as text:
 ```
 
 The file format and the loader are described in [docs/design/data.md](docs/design/data.md).
+
+## Training
+
+[examples/mnist_train.cpp](examples/mnist_train.cpp) trains a network with one hidden layer on
+MNIST. Download the data as above, then build with the `release` preset, because a debug build is
+several times slower:
+
+```bash
+cmake --preset release && cmake --build --preset release
+./build/release/axon_example_mnist_train
+```
+
+Output of one run, built with Apple Clang 17 on an Apple silicon Mac:
+
+```text
+55000 training, 5000 validation and 10000 test images
+network: 784 - 128 - 10
+
+epoch  mean loss  validation accuracy  seconds
+    1     0.2550               95.76%     13.0
+    2     0.1099               96.44%     13.1
+    3     0.0757               96.90%     13.3
+    4     0.0576               97.20%     13.3
+    5     0.0460               97.12%     13.0
+
+test accuracy: 97.51%
+```
+
+Settings: 128 hidden units with ReLU, softmax cross-entropy loss, SGD with learning rate 0.05 and
+momentum 0.9, batches of 64 images, 5 epochs, seed 42. Other compilers or processors may give
+slightly different numbers.
+
+The 5,000 validation images are held out of training so that settings can be compared without
+looking at the test set, which is evaluated only once, after the last epoch. The training loop is
+described in [docs/design/training.md](docs/design/training.md).
 
 ## License
 
