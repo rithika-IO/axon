@@ -14,7 +14,8 @@ using axon::NoGradGuard;
 using axon::Tensor;
 
 // End to end: the operations, their gradient rules and the engine together train a network.
-// The model and the update step are local to this test; layers and optimizers are Phase 4.
+// The model and the update step are local to this test, so it does not depend on the layers and the
+// optimizer; tests/nn/training_test.cpp covers those.
 
 namespace {
 
