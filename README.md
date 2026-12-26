@@ -11,8 +11,8 @@ A deep learning engine written from scratch in C++, covering both halves of the 
 The engine uses only the C++20 standard library. The first target is training a multilayer
 perceptron on MNIST to about 97% test accuracy.
 
-> **Status:** Phases 2 to 5 (tensor library, autograd, training on MNIST, and the CLI with model
-> files) are complete. Next milestone: performance.
+> **Status:** Phases 2 to 6 (tensor library, autograd, training on MNIST, the CLI with model files,
+> and performance) are complete. Next milestone: release v1.0.
 
 ## Progress
 
@@ -22,7 +22,7 @@ perceptron on MNIST to about 97% test accuracy.
 | Autograd            | Done    | Reverse-mode gradients for the operations an MLP uses, verified by numerical checks |
 | Training on MNIST   | Done    | Linear, ReLU, Sequential, cross-entropy and SGD; an MLP to ~97%  |
 | CLI and model files | Done    | `axon train`, `axon eval`, `axon predict`; versioned model files |
-| Performance         | Planned | Benchmarked matmul, measured with `axon bench`                   |
+| Performance         | Done    | Benchmarked matmul, measured with `axon bench`                   |
 
 ## Roadmap
 
@@ -125,11 +125,11 @@ Output of one run, built with Apple Clang 17 on an Apple silicon Mac:
 network: 784 - 128 - 10
 
 epoch  mean loss  validation accuracy  seconds
-    1     0.2550               95.76%     13.0
-    2     0.1099               96.44%     13.1
-    3     0.0757               96.90%     13.3
-    4     0.0576               97.20%     13.3
-    5     0.0460               97.12%     13.0
+    1     0.2550               95.76%      1.2
+    2     0.1099               96.44%      1.2
+    3     0.0757               96.90%      1.2
+    4     0.0576               97.20%      1.2
+    5     0.0460               97.12%      1.2
 
 test accuracy: 97.51%
 ```
@@ -156,11 +156,11 @@ from above, train a network and save it:
 network: 784 - 128 - 10
 
 epoch  mean loss  validation accuracy  seconds
-    1     0.2550               95.76%     13.6
-    2     0.1099               96.44%     13.6
-    3     0.0757               96.90%     13.4
-    4     0.0576               97.20%     13.5
-    5     0.0460               97.12%     13.1
+    1     0.2550               95.76%      1.2
+    2     0.1099               96.44%      1.2
+    3     0.0757               96.90%      1.2
+    4     0.0576               97.20%      1.2
+    5     0.0460               97.12%      1.2
 
 saved build/model.axon
 ```
@@ -218,6 +218,31 @@ digit  probability
 
 `axon --help` lists every option with its default. The file format, its checks and the exit codes
 are described in [docs/design/model-file.md](docs/design/model-file.md).
+
+## Performance
+
+`matmul` works row by row on small tiles of the matrix, which suits the processor's cache and lets
+the compiler use SIMD instructions. It is plain C++ on one thread. Compare it with the simple triple
+loop:
+
+```bash
+./build/release/axon bench
+```
+
+Output of one run on an Apple M3 Pro, built with Apple Clang 17:
+
+```text
+       m x k x n  naive GFLOP/s  tiled GFLOP/s  speedup
+  64 x 784 x 128           2.13          58.87    27.7x
+  784 x 64 x 128           4.78          61.02    12.8x
+   64 x 128 x 10           3.57          19.28     5.4x
+ 512 x 512 x 512           2.37          55.12    23.2x
+```
+
+The first three lines are the products of one training step. Together with faster copies and with
+skipping gradients that nobody needs, this cut the training above from about 13 seconds per epoch to
+the time shown there, with the same losses and accuracy. The kernel and the measurements are
+described in [docs/design/performance.md](docs/design/performance.md).
 
 ## License
 
