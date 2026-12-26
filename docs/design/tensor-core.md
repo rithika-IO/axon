@@ -61,7 +61,8 @@ Kernels are the low-level loops that do the arithmetic. They live in
 `src/kernels/`, take only raw pointers and sizes, know nothing about Tensor,
 and never throw. The operation layer (e.g. `matmul` in `src/tensor/`)
 validates shapes, makes inputs contiguous, allocates the result and then
-calls the kernel. Phase 6 adds faster kernels with the same signature.
+calls the kernel. `matmul` uses the tiled kernel; the naive one is the reference
+for tests and `axon bench` (D37 in [performance.md](performance.md)).
 
 ## Decisions
 

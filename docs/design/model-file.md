@@ -61,6 +61,7 @@ against a power cut, because the C++ standard library cannot force data onto the
 | `axon train --out FILE`           | trains on the MNIST training images and saves the network       |
 | `axon eval --model FILE`          | prints the accuracy on the test images                          |
 | `axon predict --model FILE --index N` | draws one test image and prints the three most likely digits |
+| `axon bench`                      | measures the speed of `matmul`, see [performance.md](performance.md) |
 | `axon --help`, `axon --version`   | prints the options with their defaults, or the version          |
 
 | Option         | Commands      | Default      | Allowed values               |
@@ -68,7 +69,7 @@ against a power cut, because the C++ standard library cannot force data onto the
 | `--out`        | train         | required     | a file in an existing folder |
 | `--model`      | eval, predict | required     | a model file                 |
 | `--index`      | predict       | required     | position of a test image, from 0 |
-| `--data`       | all           | `data/mnist` | folder with the MNIST files  |
+| `--data`       | train, eval, predict | `data/mnist` | folder with the MNIST files  |
 | `--epochs`     | train         | 5            | 1 to 4294967295              |
 | `--hidden`     | train         | 128          | 1 to 4294967295              |
 | `--batch`      | train         | 64           | 1 to 4294967295              |
@@ -76,6 +77,8 @@ against a power cut, because the C++ standard library cannot force data onto the
 | `--momentum`   | train         | 0.9          | from 0 to below 1            |
 | `--validation` | train         | 5000         | 1 to 4294967295              |
 | `--seed`       | train         | 42           | 0 to 4294967295              |
+| `--size`       | bench         | 512          | 1 to 4096                    |
+| `--repeats`    | bench         | 10           | 1 to 1000                    |
 
 `train` uses its random numbers in the same order as `examples/mnist_train.cpp`: the split, the
 weights, then one shuffle per epoch. It checks that the folder of `--out` exists before it loads
