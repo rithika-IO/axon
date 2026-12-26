@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 project(axon
-        VERSION 0.0.1
+        VERSION 1.0.0
         DESCRIPTION "A from-scratch deep learning engine in C++"
         LANGUAGES CXX)
 
@@ -12,10 +12,12 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 # ---- Options -------------------------------------------------------------
-option(AXON_BUILD_TESTS "Build the unit tests" ON)
+# Tests and examples are for work on axon itself. A project that uses axon, e.g. with FetchContent,
+# is then the top level, so by default it does not build them or download GoogleTest.
+option(AXON_BUILD_TESTS "Build the unit tests" ${PROJECT_IS_TOP_LEVEL})
 option(AXON_ENABLE_SANITIZERS "Build with AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
 option(AXON_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
-option(AXON_BUILD_EXAMPLES "Build the example programs" ON)
+option(AXON_BUILD_EXAMPLES "Build the example programs" ${PROJECT_IS_TOP_LEVEL})
 
 # ---- Sanitizers (whole build) -------------------------------------------
 if(AXON_ENABLE_SANITIZERS)
@@ -64,7 +66,6 @@ target_include_directories(axon_core
         PUBLIC ${PROJECT_SOURCE_DIR}/include
         PRIVATE ${PROJECT_SOURCE_DIR}/src)
 
-target_include_directories(axon_core PUBLIC ${PROJECT_SOURCE_DIR}/include)
 target_compile_features(axon_core PUBLIC cxx_std_20)
 target_compile_definitions(axon_core PRIVATE AXON_VERSION_STRING="${PROJECT_VERSION}")
 target_link_libraries(axon_core PRIVATE axon_warnings)
