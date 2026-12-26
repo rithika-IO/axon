@@ -298,6 +298,10 @@ Tensor Tensor::broadcast_to(const Shape& target) const {
 // ---- Copies -------------------------------------------------------------
 
 std::vector<float> Tensor::to_vector() const {
+    if (is_contiguous()) { // one block, so there is no need to work out every position
+        const float* const first = data();
+        return {first, first + numel()};
+    }
     std::vector<float> out;
     out.reserve(numel());
     const std::vector<float>& data = impl_->storage->data;
