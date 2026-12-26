@@ -30,7 +30,9 @@ All three must pass before a task is reported as done.
 ## Layout
 
 - include/axon/  public headers (the library's API)
-- src/           implementation; src/ is a PRIVATE include dir, e.g. "tensor/tensor_impl.hpp"
+- src/           implementation; src/ is a PRIVATE include dir, e.g. "tensor/tensor_impl.hpp";
+                 only the library, the CLI and the tests use it (D39)
+- src/kernels/   matmul kernels: raw pointers and sizes only (private)
 - src/tensor/    shape utilities, Tensor, TensorImpl and Storage (private)
 - src/runtime/   Generator (seeded random numbers)
 - src/nn/        layers (Module, Linear, ReLU, Sequential, Mlp) and the classification loss
@@ -40,7 +42,7 @@ All three must pass before a task is reported as done.
 - src/io/        model files (save_model, load_model)
 - tests/         GoogleTest, one file per area, mirroring src/ (tests/tensor/, tests/runtime/,
                  tests/nn/, tests/optim/, tests/data/, tests/training/,
-                 tests/io/, tests/cli/)
+                 tests/io/, tests/cli/, tests/kernels/)
 - apps/cli/      the `axon` executable; all but main.cpp is the library axon_cli_core
 - scripts/       helper scripts (fetch_mnist.sh downloads the dataset into data/mnist/)
 - docs/design/   design records; tensor-core.md lists the numbered decisions (D1, D2, ...)

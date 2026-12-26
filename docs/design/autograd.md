@@ -61,7 +61,8 @@ whole-tensor form and the form along a dimension), and `softmax_cross_entropy` (
    stack, not recursion), so long chains cannot overflow the call stack.
 2. Seeds the loss's gradient with ones.
 3. Walks the order from the loss towards the leaves. Each non-leaf passes its gradient to its
-   node's `backward()`, which returns one gradient per input, each with that input's shape.
+   node's `backward()`, which returns one gradient per input, each with that input's shape. It may
+   leave out the gradient of an input that does not require grad (D38).
    Gradients that reach the same tensor along several paths are summed before that tensor is
    processed. Leaves that require grad add the result into `.grad`.
 
@@ -108,9 +109,9 @@ rule returns a gradient with the input's shape. These are the less obvious rules
   then destroyed). Graphs thousands of operations deep are fine; extremely deep chains could
   exhaust the stack.
 - One graph must not be used from several threads at once.
-- A node computes a gradient for every input, including inputs that do not require grad (for
-  example the data entering the first layer). The engine discards the unused one. This is
-  wasted work to revisit in Phase 6.
+- Only `matmul` skips the gradient of an input that does not require grad (D38 in
+  [performance.md](performance.md)). The other rules still compute it and the engine discards
+  it, because it costs little.
 
 ## Decisions
 
