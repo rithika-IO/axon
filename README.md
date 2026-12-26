@@ -2,123 +2,115 @@
 
 [![CI](https://github.com/rithika-IO/axon/actions/workflows/ci.yml/badge.svg)](https://github.com/rithika-IO/axon/actions/workflows/ci.yml)
 
-A deep learning engine written from scratch in C++, covering both halves of the problem:
+axon is a small deep learning engine written from scratch in C++20: it trains neural networks, saves
+them and uses them to make predictions.
 
-- **Training**: tensors, reverse-mode automatic differentiation, layers, losses and optimizers.
-- **Inference**: a separate, allocation-free execution path made fast with cache-aware kernels,
-  SIMD, multithreading and int8 quantization, with every optimization benchmarked.
+- **97.51% test accuracy** on MNIST, with one hidden layer of 128 units
+- **1.2 seconds per epoch** on an Apple M3 Pro
+- **Matrix multiplication up to 27.7x faster** than the simple triple loop
+- **No dependencies** except GoogleTest, which only the tests use
 
-The engine uses only the C++20 standard library. The first target is training a multilayer
-perceptron on MNIST to about 97% test accuracy.
+## Features
 
-> **Status:** Phases 2 to 6 (tensor library, autograd, training on MNIST, the CLI with model files,
-> and performance) are complete. Next milestone: release v1.0.
+- Tensors with views, NumPy-style broadcasting, reductions and matrix multiplication
+- Reverse-mode automatic differentiation
+- Layers (`Linear`, `ReLU`, `Sequential`, `Mlp`), softmax cross-entropy, and SGD with momentum
+- An MNIST loader and training runs that repeat exactly on the same machine and build
+- Model files with a version number and a checksum
+- A command line tool: `axon train`, `axon eval`, `axon predict` and `axon bench`
 
-## Progress
+## Quick start
 
-| Area                | Status  | What it covers                                                   |
-| ------------------- | ------- | ---------------------------------------------------------------- |
-| Tensor core         | Done    | Views, broadcasting, elementwise ops, reductions, matmul         |
-| Autograd            | Done    | Reverse-mode gradients for the operations an MLP uses, verified by numerical checks |
-| Training on MNIST   | Done    | Linear, ReLU, Sequential, cross-entropy and SGD; an MLP to ~97%  |
-| CLI and model files | Done    | `axon train`, `axon eval`, `axon predict`; versioned model files |
-| Performance         | Done    | Benchmarked matmul, measured with `axon bench`                   |
-
-## Roadmap
-
-Planned after v1.0:
-
-- Adam optimizer
-- NEON SIMD kernels
-- Multithreading
-- int8 quantization
-- Convolution layers
-- Gradients for div, exp, log, max and the view operations
-
-## Building
-
-Requirements: CMake 3.25+, Ninja, and a C++20 compiler (Apple Clang 15+, Clang 17+ or GCC 13+).
+You need CMake 3.25 or newer, Ninja, curl and a C++20 compiler. GCC 13 and 15, Clang 18 and Apple
+Clang 17 are tested.
 
 ```bash
-cmake --preset debug          # configure (downloads GoogleTest on first run)
-cmake --build --preset debug  # build
-ctest --preset debug          # run the tests
-./build/debug/axon --version
+git clone https://github.com/rithika-IO/axon.git
+cd axon
+scripts/fetch_mnist.sh
+cmake --preset release
+cmake --build --preset release
+./build/release/axon train --out build/model.axon
+./build/release/axon eval --model build/model.axon
+./build/release/axon predict --model build/model.axon --index 8
 ```
 
-Other presets: `asan` (AddressSanitizer + UBSan) and `release` (optimized).
+The script downloads MNIST (about 12 MB) into `data/mnist/` and verifies the SHA-256 of every file.
 
-## Example
+## How it works
 
-A trimmed version of [examples/tensor_basics.cpp](examples/tensor_basics.cpp):
+Each part builds on the ones below it:
+
+```text
+Command line      train, eval, predict, bench
+      |
+Training          epochs, batches, accuracy, SGD, model files
+      |
+Layers and loss   Linear, ReLU, Mlp, softmax cross-entropy
+      |
+Autograd          records operations and computes their gradients
+      |
+Tensors           shapes, views, broadcasting, operations
+      |
+Kernels           the loops that multiply matrices
+```
+
+The design documents explain every decision and its reason:
+
+- [Tensors](docs/design/tensor-core.md)
+- [Autograd](docs/design/autograd.md), and [who owns the graph](docs/design/adr-001-graph-ownership.md)
+- [Training: layers, loss and optimizer](docs/design/training.md)
+- [Data: the MNIST files and batches](docs/design/data.md)
+- [Model files and the command line](docs/design/model-file.md)
+- [Performance](docs/design/performance.md)
+
+## Use axon in your project
+
+In your `CMakeLists.txt`:
+
+```cmake
+cmake_minimum_required(VERSION 3.25)
+project(my_app LANGUAGES CXX)
+
+include(FetchContent)
+FetchContent_Declare(axon
+        GIT_REPOSITORY https://github.com/rithika-IO/axon.git
+        GIT_TAG        v1.0.0)
+FetchContent_MakeAvailable(axon)
+
+add_executable(my_app main.cpp)
+target_link_libraries(my_app PRIVATE axon::core)
+```
+
+In your `main.cpp`:
 
 ```cpp
-#include "axon/generator.hpp"
 #include "axon/ops.hpp"
 #include "axon/tensor.hpp"
 
 #include <iostream>
 
 int main() {
-    using axon::Tensor;
-
-    const Tensor a = Tensor::from_vector({2, 3}, {1, 2, 3, 4, 5, 6});
-    const Tensor bias = Tensor::from_vector({3}, {10, 20, 30});
-    std::cout << a + bias << '\n'; // bias is broadcast across both rows
-
-    axon::Generator gen{42}; // fixed seed: same numbers on every run
-    const Tensor w = Tensor::uniform({3, 2}, -1.0f, 1.0f, gen);
-    const Tensor y = axon::matmul(a, w); // (2, 3) x (3, 2) gives (2, 2)
-    std::cout << y << '\n' << axon::argmax(y, 1) << '\n';
+    axon::Tensor w = axon::Tensor::from_vector({2}, {3, 4});
+    w.set_requires_grad(true);
+    axon::sum(w * w).backward();
+    std::cout << w.grad() << '\n'; // the gradient is 2w: 6 and 8
 }
 ```
 
-Build with the `debug` preset as above, then run the full example:
-
-```bash
-./build/debug/axon_example_tensor_basics
-```
-
-Part of its output:
-
-```text
-a + bias:
-tensor([[11, 22, 33],
-        [14, 25, 36]], shape=(2, 3))
-
-y = matmul(a, w):
-tensor([[2.9439, 1.00497],
-        [6.28739, 2.56298]], shape=(2, 2))
-```
-
-## Data
-
-Download MNIST (about 12 MB) into `data/mnist/`. The script verifies the SHA-256 of every file:
-
-```bash
-scripts/fetch_mnist.sh
-```
-
-Then print a summary of the test set and draw its first images as text:
-
-```bash
-./build/debug/axon_example_mnist_preview
-```
-
-The file format and the loader are described in [docs/design/data.md](docs/design/data.md).
+The tests and examples of axon are not built in your project. [examples/](examples) has longer
+programs.
 
 ## Training
 
-[examples/mnist_train.cpp](examples/mnist_train.cpp) trains a network with one hidden layer on
-MNIST. Download the data as above, then build with the `release` preset, because a debug build is
-several times slower:
+[examples/mnist_train.cpp](examples/mnist_train.cpp) trains the network with the library and then
+measures it on the test images:
 
 ```bash
-cmake --preset release && cmake --build --preset release
 ./build/release/axon_example_mnist_train
 ```
 
-Output of one run, built with Apple Clang 17 on an Apple silicon Mac:
+Output of one run on an Apple M3 Pro, built with Apple Clang 17:
 
 ```text
 55000 training, 5000 validation and 10000 test images
@@ -134,38 +126,14 @@ epoch  mean loss  validation accuracy  seconds
 test accuracy: 97.51%
 ```
 
-Settings: 128 hidden units with ReLU, softmax cross-entropy loss, SGD with learning rate 0.05 and
-momentum 0.9, batches of 64 images, 5 epochs, seed 42. Other compilers or processors may give
-slightly different numbers.
-
-The 5,000 validation images are held out of training so that settings can be compared without
-looking at the test set, which is evaluated only once, after the last epoch. The training loop is
-described in [docs/design/training.md](docs/design/training.md).
+Settings: SGD with learning rate 0.05 and momentum 0.9, batches of 64 images, 5 epochs, seed 42.
+Other compilers or processors may give slightly different numbers. The 5,000 validation images are
+held out of training, so that settings can be compared without looking at the test images.
 
 ## Command line
 
-The `axon` tool trains a network, saves it and uses it again. With the data and the `release` build
-from above, train a network and save it:
-
-```bash
-./build/release/axon train --out build/model.axon
-```
-
-```text
-55000 training and 5000 validation images
-network: 784 - 128 - 10
-
-epoch  mean loss  validation accuracy  seconds
-    1     0.2550               95.76%      1.2
-    2     0.1099               96.44%      1.2
-    3     0.0757               96.90%      1.2
-    4     0.0576               97.20%      1.2
-    5     0.0460               97.12%      1.2
-
-saved build/model.axon
-```
-
-Measure its accuracy on the test images:
+`axon train` trains the same network, prints the same table without the test accuracy, and saves the
+model. The other two commands use the saved file:
 
 ```bash
 ./build/release/axon eval --model build/model.axon
@@ -174,8 +142,6 @@ Measure its accuracy on the test images:
 ```text
 test accuracy: 97.51% of 10000 images
 ```
-
-Draw one test image and predict its digit:
 
 ```bash
 ./build/release/axon predict --model build/model.axon --index 8
@@ -203,10 +169,6 @@ Draw one test image and predict its digit:
                           ##@@@@%%++
                             --++
 
-
-
-
-
 prediction: 5
 true label: 5
 
@@ -216,14 +178,12 @@ digit  probability
     2       0.0706
 ```
 
-`axon --help` lists every option with its default. The file format, its checks and the exit codes
-are described in [docs/design/model-file.md](docs/design/model-file.md).
+`axon --help` lists every option with its default.
 
 ## Performance
 
-`matmul` works row by row on small tiles of the matrix, which suits the processor's cache and lets
-the compiler use SIMD instructions. It is plain C++ on one thread. Compare it with the simple triple
-loop:
+`matmul` works row by row on small tiles of the matrix. That suits the processor's cache and lets the
+compiler use SIMD instructions; none are written by hand. Compare it with the simple triple loop:
 
 ```bash
 ./build/release/axon bench
@@ -239,10 +199,42 @@ Output of one run on an Apple M3 Pro, built with Apple Clang 17:
  512 x 512 x 512           2.37          55.12    23.2x
 ```
 
-The first three lines are the products of one training step. Together with faster copies and with
-skipping gradients that nobody needs, this cut the training above from about 13 seconds per epoch to
-the time shown there, with the same losses and accuracy. The kernel and the measurements are
-described in [docs/design/performance.md](docs/design/performance.md).
+The first three lines are the matrix products of one training step. With this kernel, faster copies
+and no gradients that nobody needs, an epoch went from about 13 seconds to 1.2 seconds, with the
+same losses and accuracy.
+
+## Testing
+
+```bash
+cmake --preset debug
+cmake --build --preset debug
+ctest --preset debug
+```
+
+- 337 tests cover every part, including damaged files and wrong command line options.
+- Every gradient rule is compared with a numerical estimate of the gradient.
+- The `asan` preset runs the tests with AddressSanitizer and UndefinedBehaviorSanitizer.
+- CI builds and tests the `asan` and `release` presets on Linux and macOS, with compiler warnings as
+  errors, and then builds [a separate project](tests/consumer/CMakeLists.txt) that uses axon.
+
+## Limits
+
+- Runs on the CPU only, on one thread.
+- Numbers are 32-bit floats (float32) only.
+- Gradients exist only for the operations a multilayer perceptron uses. Other operations throw an
+  error when a gradient would be needed.
+- Model files can only store `Mlp` networks.
+
+## Roadmap
+
+- Adam optimizer
+- NEON SIMD kernels
+- Multithreading
+- int8 quantization
+- Convolution layers
+- Gradients for div, exp, log, max and the view operations
+
+Released changes are listed in the [changelog](CHANGELOG.md).
 
 ## License
 
