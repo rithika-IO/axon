@@ -42,6 +42,10 @@ const Shape& Node::input_shape(std::size_t i) const {
     return inputs[i]->shape;
 }
 
+bool Node::needs_grad(std::size_t i) const {
+    return inputs[i]->requires_grad;
+}
+
 } // namespace detail
 
 } // namespace axon

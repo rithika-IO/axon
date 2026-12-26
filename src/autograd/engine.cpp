@@ -145,10 +145,11 @@ void run_backward(const std::shared_ptr<TensorImpl>& root) {
 
         if (impl->grad_fn != nullptr) {
             const Node& node = *impl->grad_fn;
-            const std::vector<Tensor> input_grads = node.backward(grad);
+            const InputGrads input_grads = node.backward(grad);
             for (std::size_t k = 0; k < node.inputs.size(); ++k) {
-                if (node.inputs[k]->requires_grad) {
-                    accumulate(pending, node.inputs[k].get(), input_grads[k]);
+                if (node.needs_grad(k)) {
+                    // value() throws if a rule left out a gradient that is needed (D38).
+                    accumulate(pending, node.inputs[k].get(), input_grads[k].value());
                 }
             }
         } else if (impl->requires_grad) {

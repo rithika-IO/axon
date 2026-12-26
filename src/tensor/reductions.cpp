@@ -141,7 +141,7 @@ float argmax_reducer(const std::vector<float>& data, std::size_t first, std::siz
 // Whole-tensor sum: every element adds to the result exactly once, so each one gets the
 // output's gradient.
 struct SumNode final : detail::Node {
-    [[nodiscard]] std::vector<Tensor> backward(const Tensor& grad_output) const override {
+    [[nodiscard]] detail::InputGrads backward(const Tensor& grad_output) const override {
         return {Tensor::full(input_shape(0), grad_output.item())};
     }
 };
@@ -149,7 +149,7 @@ struct SumNode final : detail::Node {
 // Whole-tensor mean: the sum rule divided by the number of elements. With no elements this
 // divides by 0, but then the gradient has no elements either, so the value is never stored.
 struct MeanNode final : detail::Node {
-    [[nodiscard]] std::vector<Tensor> backward(const Tensor& grad_output) const override {
+    [[nodiscard]] detail::InputGrads backward(const Tensor& grad_output) const override {
         const Shape& shape = input_shape(0);
         const float count = static_cast<float>(axon::numel(shape));
         return {Tensor::full(shape, grad_output.item() / count)};
@@ -167,7 +167,7 @@ Tensor expand_to_groups(const Tensor& grad_output, const Shape& shape, std::size
 struct SumDimNode final : detail::Node {
     explicit SumDimNode(std::size_t reduced_dim) : dim{reduced_dim} {}
 
-    [[nodiscard]] std::vector<Tensor> backward(const Tensor& grad_output) const override {
+    [[nodiscard]] detail::InputGrads backward(const Tensor& grad_output) const override {
         return {expand_to_groups(grad_output, input_shape(0), dim)};
     }
 
@@ -179,7 +179,7 @@ struct SumDimNode final : detail::Node {
 struct MeanDimNode final : detail::Node {
     explicit MeanDimNode(std::size_t reduced_dim) : dim{reduced_dim} {}
 
-    [[nodiscard]] std::vector<Tensor> backward(const Tensor& grad_output) const override {
+    [[nodiscard]] detail::InputGrads backward(const Tensor& grad_output) const override {
         const Shape& shape = input_shape(0);
         const float count = static_cast<float>(shape[dim]);
         // Divide before expanding: there are fewer elements to divide.

@@ -21,8 +21,7 @@ static_assert(std::numeric_limits<float>::is_iec559, "axon needs IEEE 754 floats
 namespace {
 
 // Simple, correct version: each op materialises its inputs with to_vector()
-// and builds a new tensor. Phase 6 replaces these helpers with fast strided
-// kernels (deliberate technical debt).
+// and builds a new tensor (deliberate technical debt).
 
 // Both helpers run in no-grad mode: their internal views and copies are not part of the
 // graph. Only the final result is recorded, by the public function that calls them.
@@ -56,7 +55,7 @@ Tensor unary_op(const Tensor& a, Op op) {
 
 // d(a + b)/da = d(a + b)/db = 1.
 struct AddNode final : detail::Node {
-    [[nodiscard]] std::vector<Tensor> backward(const Tensor& grad_output) const override {
+    [[nodiscard]] detail::InputGrads backward(const Tensor& grad_output) const override {
         return {detail::sum_to(grad_output, input_shape(0)),
                 detail::sum_to(grad_output, input_shape(1))};
     }
@@ -64,7 +63,7 @@ struct AddNode final : detail::Node {
 
 // d(a - b)/da = 1, d(a - b)/db = -1.
 struct SubNode final : detail::Node {
-    [[nodiscard]] std::vector<Tensor> backward(const Tensor& grad_output) const override {
+    [[nodiscard]] detail::InputGrads backward(const Tensor& grad_output) const override {
         return {detail::sum_to(grad_output, input_shape(0)),
                 detail::sum_to(neg(grad_output), input_shape(1))};
     }
@@ -73,7 +72,7 @@ struct SubNode final : detail::Node {
 // d(a * b)/da = b, d(a * b)/db = a: each input's gradient uses the other input's values,
 // which the node keeps alive.
 struct MulNode final : detail::Node {
-    [[nodiscard]] std::vector<Tensor> backward(const Tensor& grad_output) const override {
+    [[nodiscard]] detail::InputGrads backward(const Tensor& grad_output) const override {
         return {detail::sum_to(mul(grad_output, input(1)), input_shape(0)),
                 detail::sum_to(mul(grad_output, input(0)), input_shape(1))};
     }
@@ -81,7 +80,7 @@ struct MulNode final : detail::Node {
 
 // d(-a)/da = -1.
 struct NegNode final : detail::Node {
-    [[nodiscard]] std::vector<Tensor> backward(const Tensor& grad_output) const override {
+    [[nodiscard]] detail::InputGrads backward(const Tensor& grad_output) const override {
         return {neg(grad_output)};
     }
 };
@@ -90,7 +89,7 @@ struct NegNode final : detail::Node {
 // rather than multiplying by a 0/1 mask, because 0 * inf is NaN. NaN <= 0 is false, so where
 // a is NaN the gradient passes through, just as relu passes the NaN itself through.
 struct ReluNode final : detail::Node {
-    [[nodiscard]] std::vector<Tensor> backward(const Tensor& grad_output) const override {
+    [[nodiscard]] detail::InputGrads backward(const Tensor& grad_output) const override {
         const std::vector<float> x = input(0).to_vector();
         std::vector<float> grad = grad_output.to_vector();
         for (std::size_t i = 0; i < grad.size(); ++i) {
