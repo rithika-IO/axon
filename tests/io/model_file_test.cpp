@@ -160,6 +160,17 @@ TEST_F(ModelFile, AFailedRenameLeavesNoTemporaryFile) {
     EXPECT_EQ(files_in_folder(), std::size_t{1}); // only the folder itself
 }
 
+TEST_F(ModelFile, AFailedWriteKeepsTheOldFile) {
+    write_bytes(path_, known_file);
+    std::filesystem::path temporary = path_;
+    temporary += ".tmp";
+    std::filesystem::create_directory(temporary); // so the temporary file cannot be created
+    const Mlp model{{2, 1}, gen_};
+    EXPECT_THROW(save_model(model, path_), axon::Error);
+    EXPECT_EQ(read_bytes(path_), known_file);
+    EXPECT_TRUE(std::filesystem::is_directory(temporary)); // not ours, so it is not removed
+}
+
 // ---- damaged files --------------------------------------------------------
 
 TEST_F(ModelFile, MissingFileAndFolderThrow) {
