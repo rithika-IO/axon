@@ -53,3 +53,9 @@ jobs:
 
       - name: Test
         run: ctest --preset ${{ matrix.preset }}
+
+      - name: Use axon from another project
+        run: |
+          cmake -S tests/consumer -B build/consumer -G Ninja
+          cmake --build build/consumer
+          ./build/consumer/axon_consumer
