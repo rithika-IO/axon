@@ -44,17 +44,25 @@ Tensor matmul_values(const Tensor& a, const Tensor& b) {
     const Tensor a_contig = a.contiguous();
     const Tensor b_contig = b.contiguous();
     std::vector<float> result(count);
-    kernels::matmul_naive(a_contig.data(), b_contig.data(), result.data(), m, k, n);
+    kernels::matmul_tiled(a_contig.data(), b_contig.data(), result.data(), m, k, n);
     return Tensor::from_vector(out_shape, std::move(result));
 }
 
 // Gradient rule (docs/design/autograd.md). With a (m, k), b (k, n) and grad_output (m, n):
 //   a gets grad_output * b^T, which is (m, n) x (n, k) = (m, k);
 //   b gets a^T * grad_output, which is (k, m) x (m, n) = (k, n).
+// Each is a whole matrix product, so one that nobody needs is skipped (D38). In the first layer
+// that is the gradient of the data.
 struct MatmulNode final : detail::Node {
-    [[nodiscard]] std::vector<Tensor> backward(const Tensor& grad_output) const override {
-        return {matmul(grad_output, input(1).transpose(0, 1)),
-                matmul(input(0).transpose(0, 1), grad_output)};
+    [[nodiscard]] detail::InputGrads backward(const Tensor& grad_output) const override {
+        detail::InputGrads grads(2); // both empty
+        if (needs_grad(0)) {
+            grads[0] = matmul(grad_output, input(1).transpose(0, 1));
+        }
+        if (needs_grad(1)) {
+            grads[1] = matmul(input(0).transpose(0, 1), grad_output);
+        }
+        return grads;
     }
 };
 

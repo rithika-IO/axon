@@ -26,7 +26,7 @@ struct SoftmaxCrossEntropyNode final : detail::Node {
                             std::vector<std::size_t> row_labels)
         : probabilities{std::move(row_probabilities)}, labels{std::move(row_labels)} {}
 
-    [[nodiscard]] std::vector<Tensor> backward(const Tensor& grad_output) const override {
+    [[nodiscard]] detail::InputGrads backward(const Tensor& grad_output) const override {
         const Shape& shape = input_shape(0);
         const std::size_t rows = shape[0];
         const std::size_t classes = shape[1];
