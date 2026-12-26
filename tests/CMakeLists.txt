@@ -19,11 +19,13 @@ add_executable(axon_tests
         autograd/grad_mode_test.cpp
         autograd/learning_test.cpp
         autograd/no_backward_test.cpp
+        autograd/unused_grad_test.cpp
         cli/cli_test.cpp
         data/batch_test.cpp
         data/mnist_test.cpp
         data/shuffle_test.cpp
         io/model_file_test.cpp
+        kernels/matmul_kernel_test.cpp
         nn/layers_test.cpp
         nn/loss_test.cpp
         nn/training_test.cpp
@@ -37,8 +39,11 @@ add_executable(axon_tests
         tensor/tensor_test.cpp
         tensor/view_test.cpp
         training/training_test.cpp)
-# Lets tests include shared helpers, e.g. "support/gradcheck.hpp".
-target_include_directories(axon_tests PRIVATE ${PROJECT_SOURCE_DIR}/tests)
+# Lets tests include shared helpers, e.g. "support/gradcheck.hpp", and private headers, e.g.
+# "kernels/matmul.hpp" (D39).
+target_include_directories(axon_tests PRIVATE
+        ${PROJECT_SOURCE_DIR}/tests
+        ${PROJECT_SOURCE_DIR}/src)
 # axon_cli_core brings axon::core with it.
 target_link_libraries(axon_tests PRIVATE axon_cli_core axon_warnings GTest::gtest_main)
 

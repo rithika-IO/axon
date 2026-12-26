@@ -127,12 +127,25 @@ TEST_F(Cli, PredictShowsTheThreeMostLikelyDigits) {
     EXPECT_TRUE(contains(result.out, table)) << result.out;
 }
 
+TEST_F(Cli, BenchMeasuresBothKernels) {
+    const Result result = run({"bench", "--size", "8", "--repeats", "1"});
+    ASSERT_EQ(result.exit_code, 0) << result.err;
+    EXPECT_EQ(result.err, "");
+    for (const char* const text : {"naive GFLOP/s", "tiled GFLOP/s", "64 x 784 x 128",
+                                   "784 x 64 x 128", "64 x 128 x 10", "8 x 8 x 8"}) {
+        EXPECT_TRUE(contains(result.out, text)) << text;
+    }
+    EXPECT_FALSE(contains(result.out, "inf")) << result.out;
+    EXPECT_FALSE(contains(result.out, "nan")) << result.out;
+}
+
 TEST_F(Cli, HelpListsEveryOptionWithItsDefault) {
     const Result result = run({"--help"});
     EXPECT_EQ(result.exit_code, 0);
     EXPECT_EQ(result.err, "");
     for (const char* const text :
-         {"train:", "eval:", "predict:", "--out FILE", "--model FILE", "--index N", "(required)",
+         {"train:", "eval:", "predict:", "bench:", "--size N", "default 512)", "--repeats N",
+          "default 10)", "--out FILE", "--model FILE", "--index N", "(required)",
           "--data FOLDER", "default data/mnist", "--epochs N", "default 5)", "--hidden N",
           "default 128)", "--batch N", "default 64)", "--lr X", "default 0.05)", "--momentum X",
           "default 0.9)", "--validation N", "default 5000)", "--seed N", "default 42)"}) {
@@ -199,6 +212,17 @@ TEST_F(Cli, InvalidNumbersReturnTwo) {
     }
     for (const std::string index : {"-1", "1.0", "one"}) {
         EXPECT_EQ(run({"predict", "--model", model_, "--index", index}).exit_code, 2) << index;
+    }
+    const std::vector<Args> wrong_bench{
+        {"--size", "0"}, {"--size", "4097"}, {"--size", "8x"},
+        {"--repeats", "0"}, {"--repeats", "1001"}, {"--repeats", "-1"},
+    };
+    for (const Args& option : wrong_bench) {
+        const Result result = run({"bench", option[0], option[1]});
+        const std::string shown = ::testing::PrintToString(option);
+        EXPECT_EQ(result.exit_code, 2) << shown;
+        EXPECT_EQ(result.out, "") << shown;
+        EXPECT_TRUE(contains(result.err, option[0] + " must be")) << result.err;
     }
 }
 
