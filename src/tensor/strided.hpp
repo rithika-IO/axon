@@ -1,6 +1,6 @@
 #pragma once
 
-// Private header: lives in src/, so code outside the library cannot include it.
+// Private header: lives in src/. Only the library, the CLI and the tests may include it (D39).
 
 #include "axon/shape.hpp"
 
