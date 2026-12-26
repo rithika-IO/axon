@@ -33,6 +33,8 @@
 #include <system_error>
 #include <vector>
 
+#include "kernels/matmul.hpp"
+
 namespace axon::cli {
 
 namespace {
@@ -302,6 +304,73 @@ void run_predict(const Values& values, std::ostream& out) {
     }
 }
 
+// ---- bench ----------------------------------------------------------------
+
+struct ProductSize { // of a product (m, k) x (k, n)
+    std::size_t m;
+    std::size_t k;
+    std::size_t n;
+};
+
+struct KernelTimes { // in seconds
+    double naive;
+    double tiled;
+};
+
+using Kernel = decltype(&kernels::matmul_naive);
+
+std::vector<float> random_values(std::size_t count, Generator& gen) {
+    std::vector<float> values(count);
+    for (float& value : values) {
+        value = gen.uniform(-1.0f, 1.0f);
+    }
+    return values;
+}
+
+double run_once(Kernel kernel, const std::vector<float>& a, const std::vector<float>& b,
+                std::vector<float>& c, const ProductSize& size) {
+    const auto start = std::chrono::steady_clock::now();
+    kernel(a.data(), b.data(), c.data(), size.m, size.k, size.n);
+    const std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - start;
+    return std::max(elapsed.count(), 1e-9); // the clock may be too coarse to see a tiny product
+}
+
+// The shortest time of each kernel, because other programs can only make a run slower (D40). The
+// kernels take turns, so that a slow moment does not hit only one of them.
+KernelTimes shortest_times(const ProductSize& size, std::size_t repeats, Generator& gen) {
+    const std::vector<float> a = random_values(size.m * size.k, gen);
+    const std::vector<float> b = random_values(size.k * size.n, gen);
+    std::vector<float> c(size.m * size.n);
+    const double infinity = std::numeric_limits<double>::infinity();
+    KernelTimes best{infinity, infinity};
+    for (std::size_t i = 0; i < repeats; ++i) {
+        best.naive = std::min(best.naive, run_once(kernels::matmul_naive, a, b, c, size));
+        best.tiled = std::min(best.tiled, run_once(kernels::matmul_tiled, a, b, c, size));
+    }
+    return best;
+}
+
+void run_bench(const Values& values, std::ostream& out) {
+    const std::size_t cube = integer(values, "--size", 1, 4096);
+    const std::size_t repeats = integer(values, "--repeats", 1, 1000);
+    // The first three are the products of one training step of 784 - 128 - 10 with batches of 64:
+    // the first layer, the gradient of its weight, and the second layer.
+    const std::vector<ProductSize> sizes{
+        {64, 784, 128}, {784, 64, 128}, {64, 128, 10}, {cube, cube, cube}};
+    Generator gen{42};
+    out << "       m x k x n  naive GFLOP/s  tiled GFLOP/s  speedup" << std::endl;
+    for (const ProductSize& size : sizes) {
+        const KernelTimes times = shortest_times(size, repeats, gen);
+        // One multiplication and one addition for each of the m * k * n products.
+        const double gflop = 2.0 * static_cast<double>(size.m * size.k * size.n) / 1e9;
+        const std::string name = std::to_string(size.m) + " x " + std::to_string(size.k) + " x " +
+                                 std::to_string(size.n);
+        out << std::setw(16) << name << std::setw(15) << fixed(gflop / times.naive, 2)
+            << std::setw(15) << fixed(gflop / times.tiled, 2) << std::setw(8)
+            << fixed(times.naive / times.tiled, 1) << 'x' << std::endl; // flushes each line
+    }
+}
+
 // ---- commands and usage ---------------------------------------------------
 
 // The one place that lists the options. Parsing, defaults and --help all use it.
@@ -326,7 +395,12 @@ const std::vector<Command>& commands() {
         {"predict",
          "draw one test image and predict its digit",
          {model_option, {"--index", "N", "", "which test image, from 0"}, data_option},
-         run_predict}};
+         run_predict},
+        {"bench",
+         "measure the speed of the matrix multiplication",
+         {{"--size", "N", "512", "also multiply two N x N matrices, up to 4096"},
+          {"--repeats", "N", "10", "runs of each product; the shortest counts"}},
+         run_bench}};
     return all;
 }
 
