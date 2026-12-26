@@ -4,9 +4,8 @@
 
 namespace axon::kernels {
 
-// The plain i, j, k triple loop: the Phase 6 baseline. Phase 6 adds faster
-// kernels (better loop order, tiling, SIMD, threads) with the same signature,
-// which must give the same results within the tests' tolerance.
+// The plain i, j, k triple loop, easy to check by eye. matmul uses matmul_tiled; this one stays as
+// the reference that the tests and `axon bench` compare it with (D37).
 void matmul_naive(const float* a, const float* b, float* c, std::size_t m, std::size_t k,
                   std::size_t n) noexcept {
     for (std::size_t i = 0; i < m; ++i) {
