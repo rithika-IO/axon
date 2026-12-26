@@ -46,6 +46,7 @@ add_library(axon_core
         src/data/shuffle.cpp
         src/io/model_file.cpp
         src/kernels/matmul_naive.cpp
+        src/kernels/matmul_tiled.cpp
         src/nn/layers.cpp
         src/nn/loss.cpp
         src/optim/sgd.cpp
@@ -71,7 +72,10 @@ target_link_libraries(axon_core PRIVATE axon_warnings)
 # ---- Executable: the axon CLI -------------------------------------------
 # Everything except main() is a library, so that the tests can call it.
 add_library(axon_cli_core STATIC apps/cli/cli.cpp)
-target_include_directories(axon_cli_core PUBLIC ${PROJECT_SOURCE_DIR}/apps/cli)
+# src/ is for `axon bench`, which calls the private kernels directly (D39).
+target_include_directories(axon_cli_core
+        PUBLIC ${PROJECT_SOURCE_DIR}/apps/cli
+        PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(axon_cli_core PUBLIC axon::core PRIVATE axon_warnings)
 
 add_executable(axon_cli apps/cli/main.cpp)
